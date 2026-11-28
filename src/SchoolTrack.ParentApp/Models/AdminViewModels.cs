@@ -60,5 +60,21 @@ public class BusLiveStatusItem
     public int Capacity { get; set; } = 28;
     public bool IsSelected { get; set; }
     public DateTime LastHeartbeatUtc { get; set; } = DateTime.UtcNow;
+
+    // Vehicle Dynamic Re-assignment & Temporary Substitute
+    public bool IsTemporaryReplacement { get; set; } = false;
+    public string? ReplacedBusNumber { get; set; }
+    public string? ReplacementReason { get; set; }
+    public bool IsStandbyAvailable { get; set; } = false;
+}
+
+public class VehicleRegistrationModel
+{
+    public string BusNumber { get; set; } = string.Empty;
+    public string LicensePlate { get; set; } = string.Empty;
+    public string AssignedRouteName { get; set; } = string.Empty;
+    public string DriverName { get; set; } = string.Empty;
+    public int Capacity { get; set; } = 32;
+    public string Status { get; set; } = "Active";
 }
 

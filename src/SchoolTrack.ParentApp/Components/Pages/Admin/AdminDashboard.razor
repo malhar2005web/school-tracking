@@ -23,16 +23,20 @@
         </div>
 
         <!-- Quick Action Mobile Pills -->
-        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.5rem; margin-top:0.25rem;">
-            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.25rem; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick='() => Navigation.NavigateTo("/admin/fleet-radar")'>
+        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.4rem; margin-top:0.25rem;">
+            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.2rem; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick='() => Navigation.NavigateTo("/admin/fleet-radar")'>
                 <span class="material-symbols-outlined" style="color:#4338ca; font-size:18px;">map</span>
                 <span>Map Radar</span>
             </button>
-            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.25rem; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick="RefreshData">
-                <span class="material-symbols-outlined" style="color:#0c6b55; font-size:18px;">sync</span>
-                <span>Sync Mesh</span>
+            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.2rem; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick="OpenRegisterVehicleModal">
+                <span class="material-symbols-outlined" style="color:#0c6b55; font-size:18px;">app_registration</span>
+                <span>+ Register</span>
             </button>
-            <button class="clay-btn clay-btn-primary" style="padding:0.5rem 0.25rem; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px; background:#4338ca;" type="button" @onclick="() => _showBroadcastModal = true">
+            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.2rem; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick="OpenSubstituteModal">
+                <span class="material-symbols-outlined" style="color:#b45309; font-size:18px;">swap_horiz</span>
+                <span>⇄ Swap</span>
+            </button>
+            <button class="clay-btn clay-btn-primary" style="padding:0.5rem 0.2rem; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px; background:#4338ca;" type="button" @onclick="() => _showBroadcastModal = true">
                 <span class="material-symbols-outlined" style="font-size:18px;">campaign</span>
                 <span>Broadcast</span>
             </button>
@@ -89,6 +93,19 @@
         </div>
     </div>
 
+    @if (!string.IsNullOrEmpty(_statusFeedbackMessage))
+    {
+        <div style="padding:0.65rem 0.85rem; border-radius:0.75rem; background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; font-size:11.5px; font-weight:700; display:flex; align-items:center; justify-content:space-between; animation:fadeIn 0.3s ease;">
+            <div style="display:flex; align-items:center; gap:0.4rem;">
+                <span class="material-symbols-outlined" style="font-size:16px; color:#059669;">check_circle</span>
+                <span>@_statusFeedbackMessage</span>
+            </div>
+            <button type="button" style="background:none; border:none; cursor:pointer; color:#065f46;" @onclick="() => _statusFeedbackMessage = string.Empty">
+                <span class="material-symbols-outlined" style="font-size:14px;">close</span>
+            </button>
+        </div>
+    }
+
     <!-- Active Fleet Telemetry Mobile Cards -->
     <div class="clay-card" style="padding:1rem; background:#ffffff; border-radius:1.25rem;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
@@ -96,19 +113,44 @@
                 <span class="material-symbols-outlined" style="color:#4338ca; font-size:18px;">directions_bus</span>
                 <h2 style="font-size:15px; font-weight:800; color:#181930; margin:0;">Active Fleet Telemetry</h2>
             </div>
-            <button class="clay-btn clay-btn-surface" style="padding:0.25rem 0.5rem; font-size:10px; font-weight:800;" type="button" @onclick='() => Navigation.NavigateTo("/admin/fleet-radar")'>
-                Radar Map →
-            </button>
+            <div style="display:flex; align-items:center; gap:0.35rem;">
+                <button class="clay-btn clay-btn-surface" style="padding:0.25rem 0.45rem; font-size:10px; font-weight:800; color:#0c6b55;" type="button" @onclick="OpenRegisterVehicleModal">
+                    + Register
+                </button>
+                <button class="clay-btn clay-btn-surface" style="padding:0.25rem 0.45rem; font-size:10px; font-weight:800; color:#b45309;" type="button" @onclick="OpenSubstituteModal">
+                    ⇄ Swap Bus
+                </button>
+            </div>
         </div>
 
         <div style="display:flex; flex-direction:column; gap:0.625rem;">
             @foreach (var bus in _summary.ActiveBuses)
             {
-                <div class="clay-card" style="padding:0.75rem; border-radius:1rem; background:#fbf8ff; border:1px solid rgba(24,25,48,0.06);">
+                <div class="clay-card" style="padding:0.75rem; border-radius:1rem; background:@(bus.IsTemporaryReplacement ? "#fffdf5" : (bus.IsStandbyAvailable ? "#f0fdf4" : "#fbf8ff")); border:1px solid @(bus.IsTemporaryReplacement ? "#fde68a" : (bus.IsStandbyAvailable ? "#bbf7d0" : "rgba(24,25,48,0.06)"));">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.35rem;">
-                        <div>
-                            <div style="display:flex; align-items:center; gap:0.35rem;">
+                        <div style="flex:1; min-width:0;">
+                            <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
                                 <span style="font-size:14px; font-weight:800; color:#181930;">@bus.BusNumber</span>
+
+                                <!-- High-Security Indian License Number Plate Badge -->
+                                <span style="background:#fffbe6; color:#181930; border:1px solid #ffd66b; padding:1px 6px; border-radius:5px; font-size:10px; font-weight:800; font-family:monospace; display:inline-flex; align-items:center; gap:3px; box-shadow:0 1px 2px rgba(0,0,0,0.05);">
+                                    <span style="color:#003399; font-size:8px; font-weight:900; letter-spacing:0.5px;">IND</span>
+                                    <span>@bus.LicensePlate</span>
+                                </span>
+
+                                @if (bus.IsTemporaryReplacement)
+                                {
+                                    <span style="background:#fef3c7; color:#92400e; border:1px solid #fde68a; font-size:9px; font-weight:800; padding:1px 5px; border-radius:5px; display:inline-flex; align-items:center; gap:2px;">
+                                        <span>🔄 REPLACEMENT (@bus.ReplacedBusNumber)</span>
+                                    </span>
+                                }
+                                else if (bus.IsStandbyAvailable)
+                                {
+                                    <span style="background:#dcfce7; color:#166534; border:1px solid #bbf7d0; font-size:9px; font-weight:800; padding:1px 5px; border-radius:5px; display:inline-flex; align-items:center; gap:2px;">
+                                        <span>⚡ STANDBY READY</span>
+                                    </span>
+                                }
+
                                 @if (bus.Status == "OnSchedule")
                                 {
                                     <span class="clay-badge-mint" style="font-size:9px; padding:1px 5px;">ON-TIME</span>
@@ -117,15 +159,27 @@
                                 {
                                     <span class="clay-badge-error" style="font-size:9px; padding:1px 5px;">DELAYED</span>
                                 }
+                                else if (bus.Status == "Standby")
+                                {
+                                    <span class="clay-badge-secondary" style="font-size:9px; padding:1px 5px; background:#e0e7ff; color:#3730a3;">FREE</span>
+                                }
+                                else if (bus.Status == "Maintenance")
+                                {
+                                    <span class="clay-badge-error" style="font-size:9px; padding:1px 5px; background:#fee2e2; color:#991b1b;">MAINTENANCE</span>
+                                }
                                 else
                                 {
                                     <span class="clay-badge-secondary" style="font-size:9px; padding:1px 5px;">@bus.Status</span>
                                 }
                             </div>
-                            <span style="font-size:11px; color:#484552;">@bus.RouteName</span>
+                            <div style="font-size:11px; color:#484552; font-weight:600; margin-top:2px;">@bus.RouteName</div>
+                            @if (!string.IsNullOrEmpty(bus.ReplacementReason))
+                            {
+                                <div style="font-size:9.5px; color:#b45309; font-style:italic;">Reason: @bus.ReplacementReason</div>
+                            }
                         </div>
-                        <div style="text-align:right;">
-                            <span style="font-size:13px; font-weight:800; color:#4338ca;">@Math.Round(bus.SpeedMph) mph</span>
+                        <div style="text-align:right; flex-shrink:0;">
+                            <span style="font-size:13px; font-weight:800; color:#4338ca;">@(bus.SpeedMph > 0 ? $"{Math.Round(bus.SpeedMph)} mph" : "Stationary")</span>
                             <div style="font-size:10px; color:#797584;">@bus.DriverName</div>
                         </div>
                     </div>
@@ -138,11 +192,36 @@
                                 <span style="color:#181930; font-weight:800;">@bus.PassengerCount / @bus.Capacity</span>
                             </div>
                             <div style="background:#eeecff; padding:2px 6px; border-radius:6px; font-size:10px; font-weight:700; color:#4338ca; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:62%;">
-                                ETA: @bus.NextStopEtaMinutes m • @bus.NextStopName
+                                @(bus.NextStopEtaMinutes > 0 ? $"ETA: {bus.NextStopEtaMinutes} m • " : "")@bus.NextStopName
                             </div>
                         </div>
                         <div class="clay-progress-track" style="height:4px;">
-                            <div class="clay-progress-fill-secondary" style="width:@((bus.PassengerCount * 100) / bus.Capacity)%;"></div>
+                            <div class="clay-progress-fill-secondary" style="width:@(bus.Capacity > 0 ? (bus.PassengerCount * 100) / bus.Capacity : 0)%;"></div>
+                        </div>
+
+                        <!-- Card Action Strip: Swap/Replace or Restore Button -->
+                        <div style="display:flex; justify-content:flex-end; gap:0.35rem; margin-top:0.25rem;">
+                            @if (bus.IsTemporaryReplacement)
+                            {
+                                <button class="clay-btn clay-btn-surface" style="padding:0.2rem 0.5rem; font-size:9.5px; font-weight:800; color:#dc2626; display:inline-flex; align-items:center; gap:3px;" type="button" @onclick="() => RestoreOriginalBus(bus.BusId)">
+                                    <span class="material-symbols-outlined" style="font-size:12px;">undo</span>
+                                    <span>Restore Original Bus</span>
+                                </button>
+                            }
+                            else if (!bus.IsStandbyAvailable && bus.Status != "Maintenance")
+                            {
+                                <button class="clay-btn clay-btn-surface" style="padding:0.2rem 0.5rem; font-size:9.5px; font-weight:800; color:#4338ca; display:inline-flex; align-items:center; gap:3px;" type="button" @onclick="() => InitiateSwapForBus(bus)">
+                                    <span class="material-symbols-outlined" style="font-size:12px;">swap_horiz</span>
+                                    <span>Swap / Replace</span>
+                                </button>
+                            }
+                            else if (bus.IsStandbyAvailable)
+                            {
+                                <button class="clay-btn clay-btn-surface" style="padding:0.2rem 0.5rem; font-size:9.5px; font-weight:800; color:#0c6b55; display:inline-flex; align-items:center; gap:3px;" type="button" @onclick="() => DeployStandbyBus(bus)">
+                                    <span class="material-symbols-outlined" style="font-size:12px;">forward_to_inbox</span>
+                                    <span>Deploy Standby</span>
+                                </button>
+                            }
                         </div>
                     </div>
                 </div>
@@ -231,11 +310,170 @@
     </div>
 }
 
+@if (_showRegisterVehicleModal)
+{
+    <!-- Mobile Register Vehicle Modal -->
+    <div style="position:fixed; inset:0; background:rgba(24,25,48,0.55); backdrop-filter:blur(6px); z-index:3000; display:flex; align-items:center; justify-content:center; padding:1.25rem;">
+        <div class="clay-card" style="width:100%; max-width:24rem; padding:1.25rem; background:#ffffff; border-radius:1.5rem; max-height:90vh; overflow-y:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <span class="material-symbols-outlined" style="color:#0c6b55; font-size:22px;">directions_bus</span>
+                    <h3 style="font-size:16px; font-weight:800; margin:0; color:#181930;">Register Vehicle</h3>
+                </div>
+                <button type="button" style="background:none; border:none; cursor:pointer;" @onclick="() => _showRegisterVehicleModal = false">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+            <p style="font-size:12px; color:#484552; margin:0 0 0.75rem 0;">
+                Admin registration of fleet buses with RTO number plates and assigned routes.
+            </p>
+
+            <div style="display:flex; flex-direction:column; gap:0.6rem; margin-bottom:1rem;">
+                <!-- Bus Code -->
+                <div>
+                    <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">BUS CODE / CALLSIGN</label>
+                    <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                        <input style="width:100%; background:transparent; border:none; outline:none; font-size:13px; font-weight:700; color:#181930;" placeholder="e.g. Bus #07" @bind="_newVehicle.BusNumber" />
+                    </div>
+                </div>
+
+                <!-- Indian Number Plate -->
+                <div>
+                    <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">VEHICLE NUMBER (NUMBER PLATE)</label>
+                    <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem; display:flex; align-items:center; gap:0.4rem;">
+                        <span style="color:#003399; font-size:10px; font-weight:900;">IND</span>
+                        <input style="width:100%; background:transparent; border:none; outline:none; font-size:13px; font-weight:800; font-family:monospace; color:#181930; text-transform:uppercase;" placeholder="e.g. MH 04 HH 7777" @bind="_newVehicle.LicensePlate" />
+                    </div>
+                </div>
+
+                <!-- Assigned Route -->
+                <div>
+                    <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">ASSIGNED ROUTE</label>
+                    <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                        <select style="width:100%; background:transparent; border:none; outline:none; font-size:12.5px; font-weight:600; color:#181930;" @bind="_newVehicle.AssignedRouteName">
+                            <option value="Route Westview A">Route Westview A</option>
+                            <option value="Route Maple East B">Route Maple East B</option>
+                            <option value="Route Sun City Express">Route Sun City Express</option>
+                            <option value="Route North Valley C">Route North Valley C</option>
+                            <option value="Route South Suburban D">Route South Suburban D</option>
+                            <option value="Standby Reserve (Free)">Standby Reserve (Free Floater)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Driver Name & Capacity -->
+                <div style="display:grid; grid-template-columns:1.5fr 1fr; gap:0.5rem;">
+                    <div>
+                        <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">DRIVER NAME</label>
+                        <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                            <input style="width:100%; background:transparent; border:none; outline:none; font-size:13px; font-weight:600; color:#181930;" placeholder="e.g. Sunil Patil" @bind="_newVehicle.DriverName" />
+                        </div>
+                    </div>
+                    <div>
+                        <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">SEATS</label>
+                        <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                            <input type="number" style="width:100%; background:transparent; border:none; outline:none; font-size:13px; font-weight:700; color:#181930;" @bind="_newVehicle.Capacity" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button class="clay-btn clay-btn-surface" style="padding:0.5rem 1rem; font-size:12px;" type="button" @onclick="() => _showRegisterVehicleModal = false">Cancel</button>
+                <button class="clay-btn clay-btn-primary" style="padding:0.5rem 1rem; font-size:12px; background:#0c6b55;" type="button" @onclick="RegisterVehicle">Register Vehicle</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showSubstituteModal)
+{
+    <!-- Mobile Temporary Bus Substitution Modal -->
+    <div style="position:fixed; inset:0; background:rgba(24,25,48,0.55); backdrop-filter:blur(6px); z-index:3000; display:flex; align-items:center; justify-content:center; padding:1.25rem;">
+        <div class="clay-card" style="width:100%; max-width:24rem; padding:1.25rem; background:#ffffff; border-radius:1.5rem; max-height:90vh; overflow-y:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <span class="material-symbols-outlined" style="color:#b45309; font-size:22px;">swap_horiz</span>
+                    <h3 style="font-size:16px; font-weight:800; margin:0; color:#181930;">Temporary Bus Swap</h3>
+                </div>
+                <button type="button" style="background:none; border:none; cursor:pointer;" @onclick="() => _showSubstituteModal = false">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+            <p style="font-size:12px; color:#484552; margin:0 0 0.75rem 0;">
+                If regular route bus is unavailable (e.g. Bus #02 for Sun City), reassign a free standby bus (Bus #03) to cover it temporarily.
+            </p>
+
+            <div style="display:flex; flex-direction:column; gap:0.6rem; margin-bottom:1rem;">
+                <!-- Target Bus / Route to be replaced -->
+                <div>
+                    <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">ROUTE / CURRENT BUS (UNAVAILABLE)</label>
+                    <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                        <select style="width:100%; background:transparent; border:none; outline:none; font-size:12px; font-weight:700; color:#181930;" @bind="_selectedBusIdToReplace">
+                            @foreach (var bus in _summary.ActiveBuses.Where(b => !b.IsStandbyAvailable && !b.IsTemporaryReplacement))
+                            {
+                                <option value="@bus.BusId.ToString()">@bus.BusNumber [@bus.LicensePlate] - @bus.RouteName</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Standby / Substitute Bus -->
+                <div>
+                    <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">FREE STANDBY BUS TO DEPLOY</label>
+                    <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                        <select style="width:100%; background:transparent; border:none; outline:none; font-size:12px; font-weight:700; color:#181930;" @bind="_selectedStandbyBusId">
+                            @foreach (var standby in _summary.ActiveBuses.Where(b => b.IsStandbyAvailable))
+                            {
+                                <option value="@standby.BusId.ToString()">@standby.BusNumber [@standby.LicensePlate] - @standby.DriverName</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Reason for substitution -->
+                <div>
+                    <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">SWAP REASON</label>
+                    <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                        <select style="width:100%; background:transparent; border:none; outline:none; font-size:12px; font-weight:600; color:#181930;" @bind="_replacementReason">
+                            <option value="Mechanical Breakdown / Maintenance">Mechanical Breakdown / Maintenance</option>
+                            <option value="Driver Emergency Leave">Driver Emergency Leave</option>
+                            <option value="Traffic Diverted / Rerouted">Traffic Diverted / Rerouted</option>
+                            <option value="Temporary Overcapacity Support">Temporary Overcapacity Support</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button class="clay-btn clay-btn-surface" style="padding:0.5rem 1rem; font-size:12px;" type="button" @onclick="() => _showSubstituteModal = false">Cancel</button>
+                <button class="clay-btn clay-btn-primary" style="padding:0.5rem 1rem; font-size:12px; background:#b45309;" type="button" @onclick="ConfirmBusSubstitution">Confirm Swap</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private DashboardSummaryViewModel _summary = new();
     private bool _showBroadcastModal = false;
+    private bool _showRegisterVehicleModal = false;
+    private bool _showSubstituteModal = false;
     private string _broadcastText = string.Empty;
     private string _broadcastModalMessage = string.Empty;
+    private string _statusFeedbackMessage = string.Empty;
+
+    private VehicleRegistrationModel _newVehicle = new()
+    {
+        BusNumber = "Bus #07",
+        LicensePlate = "MH 04 HH 7777",
+        AssignedRouteName = "Route Westview A",
+        DriverName = "Sunil Patil",
+        Capacity = 32
+    };
+
+    private string _selectedBusIdToReplace = string.Empty;
+    private string _selectedStandbyBusId = string.Empty;
+    private string _replacementReason = "Mechanical Breakdown / Maintenance";
 
     protected override async Task OnInitializedAsync()
     {
@@ -260,6 +498,141 @@
     {
         await LoadDashboard();
         StateHasChanged();
+    }
+
+    private void OpenRegisterVehicleModal()
+    {
+        _newVehicle = new VehicleRegistrationModel
+        {
+            BusNumber = $"Bus #0{_summary.ActiveBuses.Count + 1}",
+            LicensePlate = "MH 04 HH 7777",
+            AssignedRouteName = "Route Westview A",
+            DriverName = "Sunil Patil",
+            Capacity = 32
+        };
+        _showRegisterVehicleModal = true;
+    }
+
+    private void RegisterVehicle()
+    {
+        if (string.IsNullOrWhiteSpace(_newVehicle.BusNumber) || string.IsNullOrWhiteSpace(_newVehicle.LicensePlate))
+            return;
+
+        var newBus = new BusLiveStatusItem
+        {
+            BusId = Guid.NewGuid(),
+            BusNumber = _newVehicle.BusNumber,
+            LicensePlate = _newVehicle.LicensePlate.ToUpper(),
+            DriverName = string.IsNullOrWhiteSpace(_newVehicle.DriverName) ? "Unassigned Driver" : _newVehicle.DriverName,
+            DriverLicense = "CDL-MH-" + Random.Shared.Next(10000, 99999),
+            RouteName = _newVehicle.AssignedRouteName,
+            Capacity = _newVehicle.Capacity,
+            PassengerCount = 0,
+            Status = _newVehicle.AssignedRouteName.Contains("Standby") ? "Standby" : "OnSchedule",
+            IsStandbyAvailable = _newVehicle.AssignedRouteName.Contains("Standby"),
+            SpeedMph = _newVehicle.AssignedRouteName.Contains("Standby") ? 0 : 20.0,
+            NextStopName = _newVehicle.AssignedRouteName.Contains("Standby") ? "Central Depot Yard" : "First Corridor Stop",
+            NextStopEtaMinutes = _newVehicle.AssignedRouteName.Contains("Standby") ? 0 : 5
+        };
+
+        _summary.ActiveBuses.Add(newBus);
+        _summary.TotalFleetCount++;
+        if (!newBus.IsStandbyAvailable) _summary.ActiveFleetCount++;
+
+        _statusFeedbackMessage = $"Vehicle {newBus.LicensePlate} ({newBus.BusNumber}) registered and assigned to {newBus.RouteName}!";
+        _showRegisterVehicleModal = false;
+        StateHasChanged();
+    }
+
+    private void OpenSubstituteModal()
+    {
+        var target = _summary.ActiveBuses.FirstOrDefault(b => b.BusNumber == "Bus #02") 
+                     ?? _summary.ActiveBuses.FirstOrDefault(b => !b.IsStandbyAvailable && !b.IsTemporaryReplacement);
+        var standby = _summary.ActiveBuses.FirstOrDefault(b => b.BusNumber == "Bus #03") 
+                      ?? _summary.ActiveBuses.FirstOrDefault(b => b.IsStandbyAvailable);
+
+        if (target != null) _selectedBusIdToReplace = target.BusId.ToString();
+        if (standby != null) _selectedStandbyBusId = standby.BusId.ToString();
+
+        _showSubstituteModal = true;
+    }
+
+    private void InitiateSwapForBus(BusLiveStatusItem bus)
+    {
+        _selectedBusIdToReplace = bus.BusId.ToString();
+        var standby = _summary.ActiveBuses.FirstOrDefault(b => b.IsStandbyAvailable);
+        if (standby != null) _selectedStandbyBusId = standby.BusId.ToString();
+        _showSubstituteModal = true;
+    }
+
+    private void DeployStandbyBus(BusLiveStatusItem standbyBus)
+    {
+        _selectedStandbyBusId = standbyBus.BusId.ToString();
+        var target = _summary.ActiveBuses.FirstOrDefault(b => !b.IsStandbyAvailable && !b.IsTemporaryReplacement);
+        if (target != null) _selectedBusIdToReplace = target.BusId.ToString();
+        _showSubstituteModal = true;
+    }
+
+    private void ConfirmBusSubstitution()
+    {
+        var target = _summary.ActiveBuses.FirstOrDefault(b => b.BusId.ToString() == _selectedBusIdToReplace);
+        var standby = _summary.ActiveBuses.FirstOrDefault(b => b.BusId.ToString() == _selectedStandbyBusId);
+
+        if (target != null && standby != null)
+        {
+            // Standby bus takes over the target bus route
+            standby.IsTemporaryReplacement = true;
+            standby.ReplacedBusNumber = target.BusNumber;
+            standby.ReplacementReason = _replacementReason;
+            standby.RouteName = target.RouteName;
+            standby.NextStopName = target.NextStopName;
+            standby.NextStopEtaMinutes = target.NextStopEtaMinutes;
+            standby.Status = "OnSchedule";
+            standby.SpeedMph = 22.0;
+            standby.IsStandbyAvailable = false;
+            standby.PassengerCount = target.PassengerCount;
+
+            // Target bus marked unavailable / maintenance
+            target.Status = "Maintenance";
+            target.SpeedMph = 0;
+            target.NextStopName = "Workshop / Inactive";
+
+            _statusFeedbackMessage = $"{standby.BusNumber} ({standby.LicensePlate}) is now active on '{standby.RouteName}' temporarily replacing {target.BusNumber}!";
+        }
+
+        _showSubstituteModal = false;
+        StateHasChanged();
+    }
+
+    private void RestoreOriginalBus(Guid standbyBusId)
+    {
+        var standby = _summary.ActiveBuses.FirstOrDefault(b => b.BusId == standbyBusId);
+        if (standby != null && standby.IsTemporaryReplacement)
+        {
+            var originalBusNumber = standby.ReplacedBusNumber;
+            var original = _summary.ActiveBuses.FirstOrDefault(b => b.BusNumber == originalBusNumber);
+            if (original != null)
+            {
+                original.Status = "OnSchedule";
+                original.SpeedMph = 20.0;
+                original.NextStopName = standby.NextStopName;
+                original.NextStopEtaMinutes = standby.NextStopEtaMinutes;
+            }
+
+            standby.IsTemporaryReplacement = false;
+            standby.ReplacedBusNumber = null;
+            standby.ReplacementReason = null;
+            standby.RouteName = "Standby Reserve (Free)";
+            standby.NextStopName = "Central Depot Yard";
+            standby.NextStopEtaMinutes = 0;
+            standby.Status = "Standby";
+            standby.SpeedMph = 0;
+            standby.IsStandbyAvailable = true;
+            standby.PassengerCount = 0;
+
+            _statusFeedbackMessage = $"{originalBusNumber} restored to service. {standby.BusNumber} returned to Standby Reserve.";
+            StateHasChanged();
+        }
     }
 
     private void HandleBoardingNotification(BoardingNotificationDto dto)

@@ -86,8 +86,16 @@
                             </span>
                         </div>
                         <div>
-                            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                <h2 style="font-size: 1.375rem; font-weight: 800; color: var(--color-on-surface); margin: 0;">@_selectedBus.BusNumber â€¢ @_selectedBus.RouteName</h2>
+                            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                <h2 style="font-size: 1.375rem; font-weight: 800; color: var(--color-on-surface); margin: 0;">@_selectedBus.BusNumber</h2>
+                                @if (!string.IsNullOrEmpty(_selectedBus.LicensePlate))
+                                {
+                                    <span style="background:#fffbe6; color:#181930; border:1px solid #ffd66b; padding:1px 6px; border-radius:5px; font-size:11px; font-weight:800; font-family:monospace; display:inline-flex; align-items:center; gap:3px;">
+                                        <span style="color:#003399; font-size:8px; font-weight:900;">IND</span>
+                                        <span>@_selectedBus.LicensePlate</span>
+                                    </span>
+                                }
+                                <span style="font-size: 1.1rem; font-weight: 700; color: var(--color-on-surface-variant);">• @_selectedBus.RouteName</span>
                                 <span class="clay-badge clay-badge-secondary">Live Telemetry Clean</span>
                             </div>
                             <p style="font-size: 0.875rem; color: var(--color-on-surface-variant); margin: 0.25rem 0 0 0;">
