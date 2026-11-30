@@ -23,20 +23,16 @@
         </div>
 
         <!-- Quick Action Mobile Pills -->
-        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.4rem; margin-top:0.25rem;">
-            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.2rem; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick='() => Navigation.NavigateTo("/admin/fleet-radar")'>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.5rem; margin-top:0.25rem;">
+            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.25rem; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick='() => Navigation.NavigateTo("/admin/fleet-radar")'>
                 <span class="material-symbols-outlined" style="color:#4338ca; font-size:18px;">map</span>
                 <span>Map Radar</span>
             </button>
-            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.2rem; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick="OpenRegisterVehicleModal">
-                <span class="material-symbols-outlined" style="color:#0c6b55; font-size:18px;">app_registration</span>
-                <span>+ Register</span>
-            </button>
-            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.2rem; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick="OpenSubstituteModal">
+            <button class="clay-btn clay-btn-surface" style="padding:0.5rem 0.25rem; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px;" type="button" @onclick="OpenSubstituteModal">
                 <span class="material-symbols-outlined" style="color:#b45309; font-size:18px;">swap_horiz</span>
-                <span>⇄ Swap</span>
+                <span>⇄ Swap Bus</span>
             </button>
-            <button class="clay-btn clay-btn-primary" style="padding:0.5rem 0.2rem; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px; background:#4338ca;" type="button" @onclick="() => _showBroadcastModal = true">
+            <button class="clay-btn clay-btn-primary" style="padding:0.5rem 0.25rem; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:3px; background:#4338ca;" type="button" @onclick="() => _showBroadcastModal = true">
                 <span class="material-symbols-outlined" style="font-size:18px;">campaign</span>
                 <span>Broadcast</span>
             </button>
@@ -114,10 +110,7 @@
                 <h2 style="font-size:15px; font-weight:800; color:#181930; margin:0;">Active Fleet Telemetry</h2>
             </div>
             <div style="display:flex; align-items:center; gap:0.35rem;">
-                <button class="clay-btn clay-btn-surface" style="padding:0.25rem 0.45rem; font-size:10px; font-weight:800; color:#0c6b55;" type="button" @onclick="OpenRegisterVehicleModal">
-                    + Register
-                </button>
-                <button class="clay-btn clay-btn-surface" style="padding:0.25rem 0.45rem; font-size:10px; font-weight:800; color:#b45309;" type="button" @onclick="OpenSubstituteModal">
+                <button class="clay-btn clay-btn-surface" style="padding:0.25rem 0.5rem; font-size:10px; font-weight:800; color:#b45309;" type="button" @onclick="OpenSubstituteModal">
                     ⇄ Swap Bus
                 </button>
             </div>
@@ -351,11 +344,8 @@
                     <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">ASSIGNED ROUTE</label>
                     <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
                         <select style="width:100%; background:transparent; border:none; outline:none; font-size:12.5px; font-weight:600; color:#181930;" @bind="_newVehicle.AssignedRouteName">
-                            <option value="Route Westview A">Route Westview A</option>
-                            <option value="Route Maple East B">Route Maple East B</option>
-                            <option value="Route Sun City Express">Route Sun City Express</option>
-                            <option value="Route North Valley C">Route North Valley C</option>
-                            <option value="Route South Suburban D">Route South Suburban D</option>
+                            <option value="Ahan (1001)">Ahan (1001 - Up)</option>
+                            <option value="Anira (1002)">Anira (1002 - Up)</option>
                             <option value="Standby Reserve (Free)">Standby Reserve (Free Floater)</option>
                         </select>
                     </div>
@@ -466,7 +456,7 @@
     {
         BusNumber = "Bus #07",
         LicensePlate = "MH 04 HH 7777",
-        AssignedRouteName = "Route Westview A",
+        AssignedRouteName = "Anira (1002)",
         DriverName = "Sunil Patil",
         Capacity = 32
     };
@@ -506,7 +496,7 @@
         {
             BusNumber = $"Bus #0{_summary.ActiveBuses.Count + 1}",
             LicensePlate = "MH 04 HH 7777",
-            AssignedRouteName = "Route Westview A",
+            AssignedRouteName = "Anira (1002)",
             DriverName = "Sunil Patil",
             Capacity = 32
         };

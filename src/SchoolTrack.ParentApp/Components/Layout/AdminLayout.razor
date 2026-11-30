@@ -98,6 +98,23 @@
                 </div>
 
                 <div style="display:flex; flex-direction:column; gap:0.625rem;">
+                    <!-- 1. Register Vehicle (TOP OPTION - Above Daily Trip Operations) -->
+                    <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.75rem 1rem; border-radius:1rem; border:1px solid #bbf7d0; cursor:pointer; background:#f0fdf4; width:100%; text-align:left;" @onclick="OpenRegisterModal">
+                        <div style="display:flex; align-items:center; gap:0.75rem;">
+                            <div style="width:2.25rem; height:2.25rem; border-radius:50%; background:#dcfce7; color:#166534; display:flex; align-items:center; justify-content:center;">
+                                <span class="material-symbols-outlined" style="font-size:18px;">app_registration</span>
+                            </div>
+                            <div>
+                                <div style="display:flex; align-items:center; gap:0.35rem;">
+                                    <span style="font-size:13px; font-weight:800; color:#166534;">Register New Vehicle</span>
+                                    <span class="clay-badge-mint" style="font-size:9px; padding:1px 4px;">ADMIN</span>
+                                </div>
+                                <div style="font-size:11px; color:#484552;">Number plate & route assignment</div>
+                            </div>
+                        </div>
+                        <span class="material-symbols-outlined" style="color:#166534; font-size:18px;">add_circle</span>
+                    </button>
+
                     <!-- Trips Operations -->
                     <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.75rem 1rem; border-radius:1rem; border:none; cursor:pointer; background:#fbf8ff; width:100%; text-align:left;" @onclick='() => NavigateAndClose("/admin/trips")'>
                         <div style="display:flex; align-items:center; gap:0.75rem;">
@@ -177,11 +194,102 @@
             </div>
         </div>
     }
+
+    <!-- Register Vehicle Modal in Admin Layout (from More option) -->
+    @if (_showRegisterVehicleModal)
+    {
+        <div style="position:fixed; inset:0; background:rgba(24,25,48,0.55); backdrop-filter:blur(6px); z-index:3000; display:flex; align-items:center; justify-content:center; padding:1.25rem;">
+            <div class="clay-card" style="width:100%; max-width:24rem; padding:1.25rem; background:#ffffff; border-radius:1.5rem; max-height:90vh; overflow-y:auto;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+                    <div style="display:flex; align-items:center; gap:0.5rem;">
+                        <span class="material-symbols-outlined" style="color:#0c6b55; font-size:22px;">directions_bus</span>
+                        <h3 style="font-size:16px; font-weight:800; margin:0; color:#181930;">Register Vehicle</h3>
+                    </div>
+                    <button type="button" style="background:none; border:none; cursor:pointer;" @onclick="() => _showRegisterVehicleModal = false">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <p style="font-size:12px; color:#484552; margin:0 0 0.75rem 0;">
+                    Admin registration of fleet buses with RTO number plates and assigned routes.
+                </p>
+
+                <div style="display:flex; flex-direction:column; gap:0.6rem; margin-bottom:1rem;">
+                    <!-- Bus Code -->
+                    <div>
+                        <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">BUS CODE / CALLSIGN</label>
+                        <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                            <input style="width:100%; background:transparent; border:none; outline:none; font-size:13px; font-weight:700; color:#181930;" placeholder="e.g. Bus #07" @bind="_newBusNumber" />
+                        </div>
+                    </div>
+
+                    <!-- Indian Number Plate -->
+                    <div>
+                        <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">VEHICLE NUMBER (NUMBER PLATE)</label>
+                        <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem; display:flex; align-items:center; gap:0.4rem;">
+                            <span style="color:#003399; font-size:10px; font-weight:900;">IND</span>
+                            <input style="width:100%; background:transparent; border:none; outline:none; font-size:13px; font-weight:800; font-family:monospace; color:#181930; text-transform:uppercase;" placeholder="e.g. MH 04 HH 7777" @bind="_newLicensePlate" />
+                        </div>
+                    </div>
+
+                    <!-- Assigned Route -->
+                    <div>
+                        <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">ASSIGNED ROUTE</label>
+                        <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                            <select style="width:100%; background:transparent; border:none; outline:none; font-size:12.5px; font-weight:600; color:#181930;" @bind="_newAssignedRoute">
+                                <option value="Ahan (1001)">Ahan (1001 - Up)</option>
+                                <option value="Anira (1002)">Anira (1002 - Up)</option>
+                                <option value="Standby Reserve (Free)">Standby Reserve (Free Floater)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Driver Name & Capacity -->
+                    <div style="display:grid; grid-template-columns:1.5fr 1fr; gap:0.5rem;">
+                        <div>
+                            <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">DRIVER NAME</label>
+                            <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                                <input style="width:100%; background:transparent; border:none; outline:none; font-size:13px; font-weight:600; color:#181930;" placeholder="e.g. Sunil Patil" @bind="_newDriverName" />
+                            </div>
+                        </div>
+                        <div>
+                            <label style="font-size:11px; font-weight:800; color:#484552; display:block; margin-bottom:0.2rem;">SEATS</label>
+                            <div class="clay-inset" style="padding:0.45rem 0.65rem; border-radius:0.75rem;">
+                                <input type="number" style="width:100%; background:transparent; border:none; outline:none; font-size:13px; font-weight:700; color:#181930;" @bind="_newCapacity" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                    <button class="clay-btn clay-btn-surface" style="padding:0.5rem 1rem; font-size:12px;" type="button" @onclick="() => _showRegisterVehicleModal = false">Cancel</button>
+                    <button class="clay-btn clay-btn-primary" style="padding:0.5rem 1rem; font-size:12px; background:#0c6b55;" type="button" @onclick="RegisterVehicleFromLayout">Register Vehicle</button>
+                </div>
+            </div>
+        </div>
+    }
 </div>
 
 @code {
     private bool _showEmergencyDialog = false;
     private bool _showMoreSheet = false;
+    private bool _showRegisterVehicleModal = false;
+    private string _newBusNumber = "Bus #07";
+    private string _newLicensePlate = "MH 04 HH 7777";
+    private string _newAssignedRoute = "Anira (1002)";
+    private string _newDriverName = "Sunil Patil";
+    private int _newCapacity = 32;
+
+    private void OpenRegisterModal()
+    {
+        _showMoreSheet = false;
+        _showRegisterVehicleModal = true;
+    }
+
+    private void RegisterVehicleFromLayout()
+    {
+        _showRegisterVehicleModal = false;
+        Navigation.NavigateTo("/admin/dashboard");
+    }
 
     private string PageTitle
     {

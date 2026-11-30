@@ -117,15 +117,15 @@ public class ApiClient : IApiClient
             GatewaysOnlineCount = 24,
             TotalGatewaysCount = 24,
             ActiveAlertsCount = 1,
-            ActiveAlertSummary = "Route #08 Maple Ave Congestion (+7 min)",
+            ActiveAlertSummary = "Route #08 Anira (1002) Congestion (+7 min)",
             ActiveBuses = radar,
             RecentTaps = new List<LiveRfidTapItem>
             {
-                new() { StudentName = "Leo Martinez", CardSerialNumber = "ST-88219", Grade = "Grade 4", BusNumber = "Bus #14", StopName = "Oakridge & 5th Ave", EventType = "Boarded", Timestamp = DateTime.Now.AddMinutes(-2), IsVerified = true, ParentNotified = true },
-                new() { StudentName = "Maya Lin", CardSerialNumber = "ST-44190", Grade = "Grade 5", BusNumber = "Bus #08", StopName = "Maple Blossom Dr", EventType = "Boarded", Timestamp = DateTime.Now.AddMinutes(-5), IsVerified = true, ParentNotified = true },
-                new() { StudentName = "Ethan Cole", CardSerialNumber = "ST-10398", Grade = "Grade 2", BusNumber = "Bus #14", StopName = "St. Jude West Gate", EventType = "Exited", Timestamp = DateTime.Now.AddMinutes(-8), IsVerified = true, ParentNotified = true },
-                new() { StudentName = "Sophia Rossi", CardSerialNumber = "ST-55209", Grade = "Grade 3", BusNumber = "Bus #14", StopName = "Pine Valley Rd", EventType = "Boarded", Timestamp = DateTime.Now.AddMinutes(-12), IsVerified = true, ParentNotified = true },
-                new() { StudentName = "Aria Montgomery", CardSerialNumber = "ST-77312", Grade = "Grade 1", BusNumber = "Bus #22", StopName = "Elm Crest Gate", EventType = "Boarded", Timestamp = DateTime.Now.AddMinutes(-16), IsVerified = true, ParentNotified = true }
+                new() { StudentName = "Leo Martinez", CardSerialNumber = "ST-88219", Grade = "Grade 4", BusNumber = "Bus #14", StopName = "Stop 2 - Anand Nagar", EventType = "Boarded", Timestamp = DateTime.Now.AddMinutes(-2), IsVerified = true, ParentNotified = true },
+                new() { StudentName = "Maya Lin", CardSerialNumber = "ST-44190", Grade = "Grade 5", BusNumber = "Bus #08", StopName = "Stop 1", EventType = "Boarded", Timestamp = DateTime.Now.AddMinutes(-5), IsVerified = true, ParentNotified = true },
+                new() { StudentName = "Ethan Cole", CardSerialNumber = "ST-10398", Grade = "Grade 2", BusNumber = "Bus #14", StopName = "Stop 1", EventType = "Exited", Timestamp = DateTime.Now.AddMinutes(-8), IsVerified = true, ParentNotified = true },
+                new() { StudentName = "Sophia Rossi", CardSerialNumber = "ST-55209", Grade = "Grade 3", BusNumber = "Bus #14", StopName = "Stop 2 - Anand Nagar", EventType = "Boarded", Timestamp = DateTime.Now.AddMinutes(-12), IsVerified = true, ParentNotified = true },
+                new() { StudentName = "Aria Montgomery", CardSerialNumber = "ST-77312", Grade = "Grade 1", BusNumber = "Bus #22", StopName = "Stop 1", EventType = "Boarded", Timestamp = DateTime.Now.AddMinutes(-16), IsVerified = true, ParentNotified = true }
             }
         };
     }
@@ -141,13 +141,13 @@ public class ApiClient : IApiClient
                 LicensePlate = "MH 12 AB 1414",
                 DriverName = "Robert Jenkins",
                 DriverLicense = "CDL-MH-49102",
-                Latitude = 37.7790,
-                Longitude = -122.4210,
+                Latitude = 19.8965,
+                Longitude = 73.8982,
                 SpeedMph = 24.0,
                 Status = "OnSchedule",
-                RouteName = "Route Westview A",
-                NextStopName = "Oakridge Elementary West Turnstile",
-                NextStopEtaMinutes = 8,
+                RouteName = "Ahan (1001)",
+                NextStopName = "Stop 2 - Anand Nagar",
+                NextStopEtaMinutes = 5,
                 PassengerCount = 26,
                 Capacity = 28,
                 IsSelected = true
@@ -159,51 +159,33 @@ public class ApiClient : IApiClient
                 LicensePlate = "MH 14 DE 0808",
                 DriverName = "Marcus Vance",
                 DriverLicense = "CDL-MH-33918",
-                Latitude = 37.7710,
-                Longitude = -122.4180,
+                Latitude = 19.8947,
+                Longitude = 73.8947,
                 SpeedMph = 14.5,
                 Status = "Delayed",
-                RouteName = "Route Maple East B",
-                NextStopName = "Maple Blossom Dr & 3rd",
-                NextStopEtaMinutes = 15,
+                RouteName = "Anira (1002)",
+                NextStopName = "Stop 1",
+                NextStopEtaMinutes = 12,
                 PassengerCount = 22,
                 Capacity = 30,
                 IsSelected = false
             },
             new()
             {
-                BusId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
-                BusNumber = "Bus #22",
-                LicensePlate = "MH 12 XY 2222",
-                DriverName = "Elena Rostova",
-                DriverLicense = "CDL-MH-77401",
-                Latitude = 37.7850,
-                Longitude = -122.4110,
-                SpeedMph = 18.2,
+                BusId = Guid.Parse("07070707-0707-0707-0707-070707070707"),
+                BusNumber = "Bus #07",
+                LicensePlate = "MH 04 HH 7777",
+                DriverName = "Sunil Patil",
+                DriverLicense = "CDL-MH-55610",
+                Latitude = 19.8950,
+                Longitude = 73.8955,
+                SpeedMph = 22.5,
                 Status = "OnSchedule",
-                RouteName = "Route North Valley C",
-                NextStopName = "Northgate Transit Loop",
-                NextStopEtaMinutes = 11,
-                PassengerCount = 19,
-                Capacity = 24,
-                IsSelected = false
-            },
-            new()
-            {
-                BusId = Guid.Parse("05050505-0505-0505-0505-050505050505"),
-                BusNumber = "Bus #05",
-                LicensePlate = "MH 04 PQ 0505",
-                DriverName = "David Kim",
-                DriverLicense = "CDL-MH-11928",
-                Latitude = 37.7800,
-                Longitude = -122.4280,
-                SpeedMph = 0.0,
-                Status = "AtStop",
-                RouteName = "Route South Suburban D",
-                NextStopName = "Oakridge West Turnstile (Arrived)",
-                NextStopEtaMinutes = 0,
-                PassengerCount = 28,
-                Capacity = 28,
+                RouteName = "Anira (1002)",
+                NextStopName = "Stop 1",
+                NextStopEtaMinutes = 7,
+                PassengerCount = 25,
+                Capacity = 32,
                 IsSelected = false
             },
             new()
@@ -213,13 +195,13 @@ public class ApiClient : IApiClient
                 LicensePlate = "MH 12 JK 0202",
                 DriverName = "Vikram Deshmukh",
                 DriverLicense = "CDL-MH-88214",
-                Latitude = 37.7750,
-                Longitude = -122.4230,
+                Latitude = 19.8945,
+                Longitude = 73.8945,
                 SpeedMph = 20.0,
                 Status = "OnSchedule",
-                RouteName = "Route Sun City Express",
-                NextStopName = "Sun City Anand Nagar",
-                NextStopEtaMinutes = 5,
+                RouteName = "Ahan (1001)",
+                NextStopName = "Stop 1",
+                NextStopEtaMinutes = 4,
                 PassengerCount = 24,
                 Capacity = 30,
                 IsSelected = false
@@ -231,8 +213,8 @@ public class ApiClient : IApiClient
                 LicensePlate = "MH 12 LM 0303",
                 DriverName = "Anil Shinde (Standby)",
                 DriverLicense = "CDL-MH-99432",
-                Latitude = 37.7810,
-                Longitude = -122.4140,
+                Latitude = 19.8900,
+                Longitude = 73.8900,
                 SpeedMph = 0.0,
                 Status = "Standby",
                 RouteName = "Standby Reserve (Free)",
@@ -245,20 +227,38 @@ public class ApiClient : IApiClient
             },
             new()
             {
-                BusId = Guid.Parse("07070707-0707-0707-0707-070707070707"),
-                BusNumber = "Bus #07",
-                LicensePlate = "MH 04 HH 7777",
-                DriverName = "Sunil Patil",
-                DriverLicense = "CDL-MH-55610",
-                Latitude = 37.7780,
-                Longitude = -122.4200,
-                SpeedMph = 22.5,
+                BusId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                BusNumber = "Bus #22",
+                LicensePlate = "MH 12 XY 2222",
+                DriverName = "Elena Rostova",
+                DriverLicense = "CDL-MH-77401",
+                Latitude = 19.8968,
+                Longitude = 73.8985,
+                SpeedMph = 18.2,
                 Status = "OnSchedule",
-                RouteName = "Route Westview A",
-                NextStopName = "Elm Crest Gate",
-                NextStopEtaMinutes = 7,
-                PassengerCount = 25,
-                Capacity = 32,
+                RouteName = "Ahan (1001)",
+                NextStopName = "Stop 2 - Anand Nagar",
+                NextStopEtaMinutes = 9,
+                PassengerCount = 19,
+                Capacity = 24,
+                IsSelected = false
+            },
+            new()
+            {
+                BusId = Guid.Parse("05050505-0505-0505-0505-050505050505"),
+                BusNumber = "Bus #05",
+                LicensePlate = "MH 04 PQ 0505",
+                DriverName = "David Kim",
+                DriverLicense = "CDL-MH-11928",
+                Latitude = 19.8940,
+                Longitude = 73.8942,
+                SpeedMph = 0.0,
+                Status = "AtStop",
+                RouteName = "Anira (1002)",
+                NextStopName = "Stop 1 (Arrived)",
+                NextStopEtaMinutes = 0,
+                PassengerCount = 28,
+                Capacity = 28,
                 IsSelected = false
             }
         });
@@ -561,21 +561,21 @@ public class ApiClient : IApiClient
     {
         return await Task.FromResult(new List<TripDto>
         {
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Route Westview A", Guid.Parse("14141414-1414-1414-1414-141414141414"), "Bus #14", Guid.NewGuid(), "Robert Jenkins", DateOnly.FromDateTime(DateTime.Today), "MorningPickup", "InTransit", DateTimeOffset.UtcNow.AddMinutes(-35), DateTimeOffset.UtcNow.AddMinutes(-30), null, null, new List<TripStopDto>
+            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Ahan (1001)", Guid.Parse("14141414-1414-1414-1414-141414141414"), "Bus #14", Guid.NewGuid(), "Robert Jenkins", DateOnly.FromDateTime(DateTime.Today), "MorningPickup", "InTransit", DateTimeOffset.UtcNow.AddMinutes(-35), DateTimeOffset.UtcNow.AddMinutes(-30), null, null, new List<TripStopDto>
             {
-                new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Pine Valley Rd", 1, 37.7720m, -122.4250m, "Completed", DateTimeOffset.UtcNow.AddMinutes(-25), DateTimeOffset.UtcNow.AddMinutes(-25), DateTimeOffset.UtcNow.AddMinutes(-24)),
-                new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Maple Blossom Dr", 2, 37.7750m, -122.4220m, "Completed", DateTimeOffset.UtcNow.AddMinutes(-14), DateTimeOffset.UtcNow.AddMinutes(-14), DateTimeOffset.UtcNow.AddMinutes(-13)),
-                new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Elm Crest Gate", 3, 37.7770m, -122.4200m, "Completed", DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(-4)),
-                new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Oakridge & 5th", 4, 37.7790m, -122.4170m, "Arrived", DateTimeOffset.UtcNow.AddMinutes(2), DateTimeOffset.UtcNow, null),
-                new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "West Turnstile School Gate", 5, 37.7810m, -122.4140m, "Scheduled", DateTimeOffset.UtcNow.AddMinutes(10), null, null)
+                new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Stop 1", 1, 19.8947m, 73.8947m, "Completed", DateTimeOffset.UtcNow.AddMinutes(-25), DateTimeOffset.UtcNow.AddMinutes(-25), DateTimeOffset.UtcNow.AddMinutes(-24)),
+                new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Stop 2 - Anand Nagar", 2, 19.8965m, 73.8982m, "Arrived", DateTimeOffset.UtcNow.AddMinutes(2), DateTimeOffset.UtcNow, null)
             }),
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Route Maple East B", Guid.Parse("08080808-0808-0808-0808-080808080808"), "Bus #08", Guid.NewGuid(), "Marcus Vance", DateOnly.FromDateTime(DateTime.Today), "MorningPickup", "InTransit", DateTimeOffset.UtcNow.AddMinutes(-25), DateTimeOffset.UtcNow.AddMinutes(-20), null, null, new List<TripStopDto>())
+            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Anira (1002)", Guid.Parse("08080808-0808-0808-0808-080808080808"), "Bus #08", Guid.NewGuid(), "Marcus Vance", DateOnly.FromDateTime(DateTime.Today), "MorningPickup", "InTransit", DateTimeOffset.UtcNow.AddMinutes(-25), DateTimeOffset.UtcNow.AddMinutes(-20), null, null, new List<TripStopDto>
+            {
+                new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Stop 1", 1, 19.8947m, 73.8947m, "Scheduled", DateTimeOffset.UtcNow.AddMinutes(10), null, null)
+            })
         });
     }
 
     public async Task<TripDto?> UpdateTripStatusAsync(Guid schoolId, Guid tripId, string newStatus)
     {
-        return await Task.FromResult(new TripDto(tripId, schoolId, Guid.NewGuid(), "Route Westview A", Guid.NewGuid(), "Bus #14", Guid.NewGuid(), "Robert Jenkins", DateOnly.FromDateTime(DateTime.Today), "MorningPickup", newStatus, DateTimeOffset.UtcNow.AddMinutes(-35), DateTimeOffset.UtcNow.AddMinutes(-30), null, null, new List<TripStopDto>()));
+        return await Task.FromResult(new TripDto(tripId, schoolId, Guid.NewGuid(), "Ahan (1001)", Guid.NewGuid(), "Bus #14", Guid.NewGuid(), "Robert Jenkins", DateOnly.FromDateTime(DateTime.Today), "MorningPickup", newStatus, DateTimeOffset.UtcNow.AddMinutes(-35), DateTimeOffset.UtcNow.AddMinutes(-30), null, null, new List<TripStopDto>()));
     }
 
     public async Task<bool> IssueTempRfidCardAsync(Guid schoolId, Guid studentId, string cardSerialNumber)
