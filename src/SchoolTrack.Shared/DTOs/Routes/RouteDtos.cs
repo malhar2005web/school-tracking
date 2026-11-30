@@ -7,7 +7,9 @@ public sealed record RouteDto(
     string Code,
     string DirectionType,
     bool IsActive,
-    IReadOnlyList<RouteStopDto> Stops);
+    IReadOnlyList<RouteStopDto> Stops,
+    int NumericId = 0,
+    int NumericSchoolId = 4);
 
 public sealed record RouteStopDto(
     Guid Id,
@@ -17,7 +19,9 @@ public sealed record RouteStopDto(
     decimal Latitude,
     decimal Longitude,
     int ScheduledOffsetMinutes,
-    int GeofenceRadiusMeters);
+    int GeofenceRadiusMeters = 50,
+    int NumericId = 0,
+    int NumericRouteId = 0);
 
 public sealed record CreateRouteRequest(
     string Name,

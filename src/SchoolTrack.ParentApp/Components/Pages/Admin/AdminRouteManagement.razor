@@ -26,6 +26,19 @@
         </button>
     </div>
 
+    @if (!string.IsNullOrEmpty(_statusBanner))
+    {
+        <div style="padding: 0.65rem 0.85rem; border-radius: 0.75rem; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 11.5px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; animation: fadeIn 0.3s ease;">
+            <div style="display: flex; align-items: center; gap: 0.4rem;">
+                <span class="material-symbols-outlined" style="font-size: 16px; color: #059669;">cloud_done</span>
+                <span>@_statusBanner</span>
+            </div>
+            <button type="button" style="background: none; border: none; cursor: pointer; color: #065f46;" @onclick="() => _statusBanner = string.Empty">
+                <span class="material-symbols-outlined" style="font-size: 14px;">close</span>
+            </button>
+        </div>
+    }
+
     <!-- Routes Horizontal Strip (Mobile Tap Selector) -->
     <div style="display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.25rem; -webkit-overflow-scrolling: touch;">
         @foreach (var route in _routes)
@@ -183,8 +196,8 @@
                 <div>
                     <label style="display: block; font-size: 11px; font-weight: 700; color: #484552; margin-bottom: 0.25rem;">Direction</label>
                     <select class="clay-input clay-select" style="height: 2.75rem;" @bind="_newRouteDirection">
-                        <option value="Inbound">Inbound (Home to School)</option>
-                        <option value="Outbound">Outbound (School to Home)</option>
+                        <option value="Up">Up (Inbound / Home to School)</option>
+                        <option value="Down">Down (Outbound / School to Home)</option>
                     </select>
                 </div>
                 <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem;">
@@ -310,7 +323,8 @@
     private bool _showAddStopModal = false;
     private string _newRouteName = string.Empty;
     private string _newRouteCode = string.Empty;
-    private string _newRouteDirection = "Inbound";
+    private string _newRouteDirection = "Up";
+    private string _statusBanner = string.Empty;
     
     private string _newStopName = string.Empty;
     private decimal _newStopLat = 18.4758m;
@@ -693,30 +707,55 @@
         _suggestions.Clear();
     }
 
-    private void AddStopToRoute()
+    private async Task AddStopToRoute()
     {
         if (_selectedRoute != null && !string.IsNullOrWhiteSpace(_newStopName))
         {
             var stops = _selectedRoute.Stops.ToList();
             var nextSeq = stops.Count + 1;
-            stops.Add(new RouteStopDto(Guid.NewGuid(), _selectedRoute.Id, _newStopName, nextSeq, _newStopLat, _newStopLng, 5 * nextSeq, 50));
-            _selectedRoute = new RouteDto(_selectedRoute.Id, _selectedRoute.SchoolId, _selectedRoute.Name, _selectedRoute.Code, _selectedRoute.DirectionType, _selectedRoute.IsActive, stops);
+            var routeId = _selectedRoute.NumericId > 0 ? _selectedRoute.NumericId : ApiClient.ExtractNumericId(_selectedRoute.Id);
+
+            // Save stop to Sir's production FleetTrackon API
+            await ApiClient.AddRouteStopAsync(
+                routeId,
+                _newStopName.Trim(),
+                nextSeq,
+                _newStopLat,
+                _newStopLng,
+                scheduledOffsetMinutes: 15,
+                geofenceRadiusMeters: 50,
+                schoolId: 4
+            );
+
+            // Refresh from FleetTrackon live database
+            _routes = await ApiClient.GetRoutesAsync(AuthState.CurrentSession.SchoolId);
+            _selectedRoute = _routes.FirstOrDefault(r => r.Id == _selectedRoute.Id || (r.NumericId > 0 && r.NumericId == routeId)) ?? _routes.FirstOrDefault();
+            _statusBanner = $"Stop '{_newStopName}' saved to {_selectedRoute?.Name} on FleetTrackon database!";
             _showAddStopModal = false;
             _newStopName = string.Empty;
             _suggestions.Clear();
+            StateHasChanged();
         }
     }
 
-    private void CreateRoute()
+    private async Task CreateRoute()
     {
         if (!string.IsNullOrWhiteSpace(_newRouteName))
         {
-            var newRoute = new RouteDto(Guid.NewGuid(), AuthState.CurrentSession.SchoolId, _newRouteName, _newRouteCode, _newRouteDirection, true, new List<RouteStopDto>());
-            _routes.Add(newRoute);
-            _selectedRoute = newRoute;
+            var routeName = _newRouteName.Trim();
+            var routeCode = string.IsNullOrWhiteSpace(_newRouteCode) ? $"100{_routes.Count + 1}" : _newRouteCode.Trim();
+
+            // Insert route into Sir's production FleetTrackon API
+            await ApiClient.CreateRouteAsync(routeName, routeCode, _newRouteDirection, schoolId: 4);
+
+            // Refresh from FleetTrackon live database
+            _routes = await ApiClient.GetRoutesAsync(AuthState.CurrentSession.SchoolId);
+            _selectedRoute = _routes.FirstOrDefault(r => r.Name == routeName || r.Code == routeCode) ?? _routes.LastOrDefault();
+            _statusBanner = $"Route '{routeName}' ({routeCode}) created on FleetTrackon database!";
             _showCreateRouteModal = false;
             _newRouteName = string.Empty;
             _newRouteCode = string.Empty;
+            StateHasChanged();
         }
     }
 

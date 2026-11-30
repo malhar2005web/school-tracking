@@ -20,6 +20,9 @@ public interface IApiClient
     Task<List<BusDto>> GetBusesAsync(Guid schoolId);
     Task<List<DriverDto>> GetDriversAsync(Guid schoolId);
     Task<List<RouteDto>> GetRoutesAsync(Guid schoolId);
+    Task<RouteDto?> CreateRouteAsync(string name, string code, string directionType, int schoolId = 4);
+    Task<RouteStopDto?> AddRouteStopAsync(int routeId, string stopName, int sequenceOrder, decimal latitude, decimal longitude, int scheduledOffsetMinutes = 15, int geofenceRadiusMeters = 50, int schoolId = 4);
+    int ExtractNumericId(Guid guid);
     Task<List<TripDto>> GetTripsAsync(Guid schoolId, DateTime? date = null);
     Task<TripDto?> UpdateTripStatusAsync(Guid schoolId, Guid tripId, string newStatus);
     Task<bool> IssueTempRfidCardAsync(Guid schoolId, Guid studentId, string cardSerialNumber);
