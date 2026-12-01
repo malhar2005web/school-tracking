@@ -111,7 +111,7 @@
                         @(_isLiveGpsLocked ? "En Route Along Active Path" : (ActiveRoute?.NextTurnInstruction ?? "Proceed on Main Route"))
                     </span>
                     <span style="font-size:11px; color:#e7deff; margin-top:2px;">
-                        @(_isLiveGpsLocked ? $"Bus #14 â€¢ Live GPS Locked" : (ActiveRoute?.RouteName ?? "Route 14"))
+                        @(_isLiveGpsLocked ? $"Bus #14 • Live GPS Locked" : (ActiveRoute?.RouteName ?? "Route 14"))
                     </span>
                 </div>
             </div>
@@ -143,7 +143,7 @@
 
             <div style="position:absolute; bottom:0.875rem; left:0.875rem; z-index:400; background:rgba(255,255,255,0.94); backdrop-filter:blur(8px); padding:0.3rem 0.75rem; border-radius:1rem; font-size:11px; font-weight:700; color:#181930; display:flex; align-items:center; gap:0.4rem; box-shadow:0 2px 8px rgba(0,0,0,0.12);">
                 <span style="width:8px; height:8px; border-radius:50%; background:@(_isLiveGpsLocked ? "#0c6b55" : "#ffd66b"); display:inline-block; animation:pulse 1.5s infinite;"></span>
-                <span>@(_isLiveGpsLocked ? $"GPS Locked â€¢ {(_gpsAccuracy.HasValue ? $"{_gpsAccuracy.Value:F1}m accuracy" : "Device Fix Active")}" : "Acquiring GPS Signal...")</span>
+                <span>@(_isLiveGpsLocked ? $"GPS Locked • {(_gpsAccuracy.HasValue ? $"{_gpsAccuracy.Value:F1}m accuracy" : "Device Fix Active")}" : "Acquiring GPS Signal...")</span>
             </div>
         </div>
 
@@ -171,8 +171,8 @@
                     </h2>
                     <span style="font-size:12px; color:#484552; margin-top:2px;">
                         @(CurrentShift == "Morning"
-                            ? "Pickup Stop â€¢ 3 Students Assigned (2 Boarded, 1 Pending)"
-                            : "Drop-off Stop â€¢ 3 Students Assigned for Deboarding")
+                            ? "Pickup Stop • 3 Students Assigned (2 Boarded, 1 Pending)"
+                            : "Drop-off Stop • 3 Students Assigned for Deboarding")
                     </span>
                 </div>
 
@@ -240,7 +240,7 @@
                 <span class="material-symbols-outlined" style="font-size:24px;">flag_circle</span>
                 <div style="display:flex; flex-direction:column; text-align:left;">
                     <span>END & CLOSE @(CurrentShift.ToUpper()) TRIP</span>
-                    <span style="font-size:10px; font-weight:600; opacity:0.85;">Finish Shift â€¢ Notify Dispatch & Parents</span>
+                    <span style="font-size:10px; font-weight:600; opacity:0.85;">Finish Shift • Notify Dispatch & Parents</span>
                 </div>
             </button>
         </div>
@@ -407,7 +407,7 @@
             new(Guid.NewGuid(), "Stop 1: Starting Depot / Route Point", 1, isMorning ? "07:15 AM" : "03:15 PM", isMorning ? "07:14 AM" : "03:14 PM", 4, 4, false, true, (decimal)(lat - 3 * delta), (decimal)(lng - 2.5 * delta)),
             new(Guid.NewGuid(), "Stop 2: Residential Colony Entrance", 2, isMorning ? "07:25 AM" : "03:25 PM", isMorning ? "07:25 AM" : "03:25 PM", 6, 6, false, true, (decimal)(lat - 2 * delta), (decimal)(lng - 1.5 * delta)),
             new(Guid.NewGuid(), "Stop 3: Morning Transit Hub", 3, isMorning ? "07:35 AM" : "03:35 PM", isMorning ? "07:35 AM" : "03:35 PM", 7, 7, false, true, (decimal)(lat - 1 * delta), (decimal)(lng - 0.8 * delta)),
-            new(Guid.NewGuid(), "Stop 4: Current Stop â€¢ Curbside", 4, isMorning ? "07:42 AM" : "03:42 PM", isMorning ? "07:42 AM" : "03:42 PM", 3, 2, true, false, (decimal)lat, (decimal)lng),
+            new(Guid.NewGuid(), "Stop 4: Current Stop • Curbside", 4, isMorning ? "07:42 AM" : "03:42 PM", isMorning ? "07:42 AM" : "03:42 PM", 3, 2, true, false, (decimal)lat, (decimal)lng),
             new(Guid.NewGuid(), "Stop 5: Sector Crossing", 5, isMorning ? "07:50 AM" : "03:50 PM", isMorning ? "07:50 AM" : "03:50 PM", 3, 0, false, false, (decimal)(lat + 1 * delta), (decimal)(lng + 0.8 * delta)),
             new(Guid.NewGuid(), "Stop 6: Main Avenue Junction", 6, isMorning ? "07:58 AM" : "03:58 PM", isMorning ? "07:58 AM" : "03:58 PM", 2, 0, false, false, (decimal)(lat + 2 * delta), (decimal)(lng + 1.6 * delta)),
             new(Guid.NewGuid(), isMorning ? "Stop 7: School Campus Main Gate" : "Stop 7: Final Neighborhood Terminal", 7, isMorning ? "08:10 AM" : "04:10 PM", isMorning ? "08:10 AM" : "04:10 PM", 0, 0, false, false, (decimal)(lat + 3 * delta), (decimal)(lng + 2.5 * delta))
@@ -419,7 +419,7 @@
             {
                 NextTurnInstruction = isMorning ? "Proceed Forward to Next Student Stop" : "Proceed to Neighborhood Drop-off Point",
                 DistanceToNextTurn = "In 250 Meters",
-                NextStopName = isMorning ? "Stop 4: Current Stop â€¢ Curbside" : "Stop 4: Afternoon Drop-off",
+                NextStopName = isMorning ? "Stop 4: Current Stop • Curbside" : "Stop 4: Afternoon Drop-off",
                 Stops = dynamicStops,
                 TotalStops = dynamicStops.Count,
                 CurrentStopIndex = 4

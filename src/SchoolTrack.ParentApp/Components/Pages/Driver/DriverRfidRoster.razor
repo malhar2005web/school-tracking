@@ -71,7 +71,7 @@
                         <span style="font-size:13px; font-weight:800; color:#18715b;">@LastScannedStudent.FullName</span>
                     </div>
                     <span style="font-size:11px; color:#18715b;">
-                        @LastScannedStudent.StopName â€¢ Status: @LastScannedStudent.InOutStatus
+                        @LastScannedStudent.StopName • Status: @LastScannedStudent.InOutStatus
                     </span>
                 </div>
             </div>
@@ -128,7 +128,7 @@
                         <div style="display:flex; flex-direction:column;">
                             <span style="font-size:14px; font-weight:800; color:#181930;">@student.FullName</span>
                             <span style="font-size:11px; color:#484552;">
-                                @student.Grade â€¢ @student.SeatNumber
+                                @student.Grade • @student.SeatNumber
                             </span>
                             <span style="font-size:11px; font-weight:700; color:#644bba; display:flex; align-items:center; gap:2px; margin-top:1px;">
                                 <span class="material-symbols-outlined" style="font-size:14px;">pin_drop</span>
@@ -202,7 +202,7 @@
                     {
                         <div style="font-size:11px; color:#310b87; background:#e7deff; padding:0.375rem 0.625rem; border-radius:0.5rem; display:flex; align-items:center; gap:0.375rem; width:100%;">
                             <span class="material-symbols-outlined" style="font-size:14px; color:#0c6b55;">check_circle</span>
-                            <span>Safely Deboarded at @(student.DeboardedAt?.ToString("hh:mm tt") ?? "08:12 AM") â€¢ Stop #@student.StopSequence</span>
+                            <span>Safely Deboarded at @(student.DeboardedAt?.ToString("hh:mm tt") ?? "08:12 AM") • Stop #@student.StopSequence</span>
                         </div>
                     }
                     else if (student.IsAbsent && !string.IsNullOrEmpty(student.AbsenceReason))
