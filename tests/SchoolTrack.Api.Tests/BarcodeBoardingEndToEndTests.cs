@@ -295,6 +295,10 @@ public sealed class BarcodeBoardingEndToEndTests
             Assert.True(_barcodeService.IsValidTokenFormat(card.PublicBarcodeToken));
             Assert.False(Guid.TryParse(card.PublicBarcodeToken, out _));
 
+            // Compact Code 128 Set C guarantees thicker bars (~90 modules vs ~209 for alphanumeric)
+            var modules = Code128BarcodeGenerator.EncodeModules(card.PublicBarcodeToken);
+            Assert.True(modules.Sum() <= 105, $"Expected compact Code 128C module count <= 105, got {modules.Sum()}");
+
             var svg = Code128BarcodeGenerator.GenerateSvg(card.PublicBarcodeToken);
             Assert.Contains("<svg", svg);
             Assert.Contains("<rect", svg);

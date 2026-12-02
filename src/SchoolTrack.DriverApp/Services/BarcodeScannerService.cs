@@ -56,12 +56,16 @@ public sealed class BarcodeScannerService : IBarcodeScannerService
             {
                 Options = new ZXing.Net.Maui.BarcodeReaderOptions
                 {
-                    Formats = ZXing.Net.Maui.BarcodeFormat.Code128 |
-                              ZXing.Net.Maui.BarcodeFormat.Code39 |
-                              ZXing.Net.Maui.BarcodeFormat.Code93,
+                    Formats = ZXing.Net.Maui.BarcodeFormat.Code128,
                     AutoRotate = true,
-                    Multiple = false
+                    Multiple = false,
+                    TryHarder = true,
+                    TryInverted = true,
+                    CameraResolutionSelector = available =>
+                        available?.OrderBy(r => Math.Abs((r.Width * r.Height) - (1280 * 720))).FirstOrDefault()
+                        ?? available?.FirstOrDefault() ?? default
                 },
+                ZoomFactor = 1.5f,
                 HorizontalOptions = LayoutOptions.Fill,
                 VerticalOptions = LayoutOptions.Fill
             };
@@ -118,16 +122,85 @@ public sealed class BarcodeScannerService : IBarcodeScannerService
                 }
             };
 
+            var zoomButtons = new HorizontalStackLayout
+            {
+                Spacing = 8,
+                HorizontalOptions = LayoutOptions.Center
+            };
+
+            var zoomBtnsList = new List<(Button Btn, float Factor)>();
+            void UpdateZoomStyles(float activeFactor)
+            {
+                foreach (var (btn, factor) in zoomBtnsList)
+                {
+                    var isActive = Math.Abs(factor - activeFactor) < 0.05f;
+                    btn.BackgroundColor = isActive ? Color.FromArgb("#0C6B55") : Color.FromArgb("#33FFFFFF");
+                    btn.FontAttributes = isActive ? FontAttributes.Bold : FontAttributes.None;
+                }
+            }
+
+            foreach (var z in new[] { 1.0f, 1.5f, 2.0f, 2.5f })
+            {
+                var factor = z;
+                var zBtn = new Button
+                {
+                    Text = $"{factor:0.0}x",
+                    TextColor = Colors.White,
+                    FontSize = 12,
+                    CornerRadius = 16,
+                    Padding = new Thickness(12, 6),
+                    MinimumHeightRequest = 34
+                };
+                zBtn.Clicked += (_, _) =>
+                {
+                    try
+                    {
+                        reader.ZoomFactor = factor;
+                        UpdateZoomStyles(factor);
+                    }
+                    catch { }
+                };
+                zoomBtnsList.Add((zBtn, factor));
+                zoomButtons.Children.Add(zBtn);
+            }
+            UpdateZoomStyles(1.5f);
+
+            var tapToFocus = new TapGestureRecognizer();
+            tapToFocus.Tapped += (_, _) =>
+            {
+                try { reader.AutoFocus(); } catch { }
+            };
+            reader.GestureRecognizers.Add(tapToFocus);
+
+            modalPage.Appearing += (_, _) =>
+            {
+                modalPage.Dispatcher.StartTimer(TimeSpan.FromMilliseconds(1400), () =>
+                {
+                    if (handled) return false;
+                    try { reader.AutoFocus(); } catch { }
+                    return !handled;
+                });
+            };
+
             var guideFrame = new Border
             {
+                InputTransparent = true,
                 Stroke = Color.FromArgb("#A1F3D7"),
                 StrokeThickness = 3,
                 BackgroundColor = Colors.Transparent,
-                HeightRequest = 140,
-                WidthRequest = 300,
+                HeightRequest = 180,
+                WidthRequest = 320,
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center,
-                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 16 }
+                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 },
+                Content = new BoxView
+                {
+                    Color = Color.FromArgb("#8010B981"),
+                    HeightRequest = 2,
+                    HorizontalOptions = LayoutOptions.Fill,
+                    VerticalOptions = LayoutOptions.Center,
+                    Margin = new Thickness(12, 0)
+                }
             };
 
             var topBanner = new VerticalStackLayout
@@ -147,7 +220,7 @@ public sealed class BarcodeScannerService : IBarcodeScannerService
                     },
                     new Label
                     {
-                        Text = "Align the horizontal Code 128 barcode lines inside the frame",
+                        Text = "Hold card 15-35 cm away • Auto-zoom & multi-angle active • Tap screen to focus",
                         FontSize = 12,
                         TextColor = Color.FromArgb("#E1E0FF"),
                         HorizontalTextAlignment = TextAlignment.Center
@@ -155,14 +228,23 @@ public sealed class BarcodeScannerService : IBarcodeScannerService
                 }
             };
 
-            var bottomBar = new HorizontalStackLayout
+            var bottomBar = new VerticalStackLayout
             {
-                Spacing = 14,
-                Padding = new Thickness(20, 16, 20, 32),
+                Spacing = 12,
+                Padding = new Thickness(20, 14, 20, 30),
                 BackgroundColor = Color.FromArgb("#AA181930"),
                 HorizontalOptions = LayoutOptions.Fill,
                 VerticalOptions = LayoutOptions.End,
-                Children = { torchBtn, cancelBtn }
+                Children =
+                {
+                    zoomButtons,
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 14,
+                        HorizontalOptions = LayoutOptions.Center,
+                        Children = { torchBtn, cancelBtn }
+                    }
+                }
             };
 
             var rootGrid = new Grid();

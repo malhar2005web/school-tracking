@@ -10,8 +10,6 @@ namespace SchoolTrack.Infrastructure.Authentication;
 /// </summary>
 public sealed class BarcodeTokenService : IBarcodeTokenService
 {
-    private const string Alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-    private const string Prefix = "STK";
     private readonly byte[] _encryptionKey;
 
     public BarcodeTokenService(IOptions<JwtSettings> jwtOptions)
@@ -26,14 +24,14 @@ public sealed class BarcodeTokenService : IBarcodeTokenService
 
     public string GenerateOpaqueToken()
     {
-        Span<byte> randomBytes = stackalloc byte[13];
-        RandomNumberGenerator.Fill(randomBytes);
-        Span<char> chars = stackalloc char[Prefix.Length + 13];
-        Prefix.AsSpan().CopyTo(chars);
-
-        for (int i = 0; i < 13; i++)
+        // Generate a cryptographically random, non-sequential 10-digit numeric token.
+        // Encodes in double-density Code 128 Set C (only ~90 modules vs ~209 modules),
+        // making bars ~2.3x thicker for fast, long-range scanning on compact student ID cards.
+        Span<char> chars = stackalloc char[10];
+        chars[0] = (char)('1' + RandomNumberGenerator.GetInt32(9));
+        for (int i = 1; i < 10; i++)
         {
-            chars[Prefix.Length + i] = Alphabet[randomBytes[i] % Alphabet.Length];
+            chars[i] = (char)('0' + RandomNumberGenerator.GetInt32(10));
         }
 
         return new string(chars);
