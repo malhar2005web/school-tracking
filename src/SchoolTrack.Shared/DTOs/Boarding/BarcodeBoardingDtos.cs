@@ -139,3 +139,16 @@ public sealed record BoardingAttendanceAuditDto(
     decimal? Latitude,
     decimal? Longitude,
     string? DeviceId);
+
+public sealed record ReachedSchoolRequest(
+    string? CurrentShift = null,
+    decimal? Latitude = null,
+    decimal? Longitude = null);
+
+public sealed record ReachedSchoolResponseDto(
+    bool Success,
+    string CompletedShift,
+    string ActiveShift,
+    string Message,
+    int ParentsNotifiedCount,
+    DriverBusRosterDto FreshRoster);

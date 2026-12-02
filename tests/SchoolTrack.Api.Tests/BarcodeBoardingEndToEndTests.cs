@@ -370,4 +370,54 @@ public sealed class BarcodeBoardingEndToEndTests
         Assert.Equal("WRONG_BUS", results[2].StatusCode);
         Assert.Equal("local-3", results[2].LocalScanId);
     }
+
+    [Fact]
+    public async Task ReachedSchool_CompletesMorningTripAndResetsEveningRosterToZero_AllowingEveningRescan()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(ReachedSchool_CompletesMorningTripAndResetsEveningRosterToZero_AllowingEveningRescan));
+        var broadcaster = new TestTrackingBroadcaster();
+        var cards = await new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime)
+            .HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        var driver1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver1Email);
+        var aaravCard = cards.Single(c => c.StudentName == "Aarav Sharma");
+        var ananyaCard = cards.Single(c => c.StudentName == "Ananya Sharma");
+
+        var scanHandler = new ProcessBarcodeScanCommandHandler(
+            db, _barcodeService, _dateTime, broadcaster, NullLogger<ProcessBarcodeScanCommandHandler>.Instance);
+        var rosterHandler = new GetDriverBusRosterQueryHandler(db, _dateTime);
+        var reachedSchoolHandler = new CompleteShiftAndStartNextTripCommandHandler(
+            db, _dateTime, broadcaster, rosterHandler);
+
+        // 1. Morning boarding scans
+        var m1 = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, aaravCard.PublicBarcodeToken,
+            18.52m, 73.85m, "DEV-MORNING", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+        Assert.True(m1.Success);
+
+        // 2. Driver clicks Reached School -> completes Morning trip & opens Evening trip with 0/4
+        var shiftResult = await reachedSchoolHandler.HandleAsync(
+            new CompleteShiftAndStartNextTripCommand(driver1User.Id, DemoFamilySeeder.DefaultSchoolId, "Morning", 18.53m, 73.86m));
+
+        Assert.True(shiftResult.Success);
+        Assert.Equal("Morning", shiftResult.CompletedShift);
+        Assert.Equal("Evening", shiftResult.ActiveShift);
+        Assert.Equal(0, shiftResult.FreshRoster.BoardedCount);
+        Assert.Equal(4, shiftResult.FreshRoster.NotBoardedCount);
+
+        // 3. Evening boarding scan for same child (Aarav) + Ananya both succeed cleanly on new Evening trip!
+        var e1 = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, aaravCard.PublicBarcodeToken,
+            18.53m, 73.86m, "DEV-EVENING", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+        var e2 = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, ananyaCard.PublicBarcodeToken,
+            18.53m, 73.86m, "DEV-EVENING", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        Assert.True(e1.Success);
+        Assert.True(e2.Success);
+
+        var eveningRoster = await rosterHandler.HandleAsync(new GetDriverBusRosterQuery(driver1User.Id, DemoFamilySeeder.DefaultSchoolId));
+        Assert.Equal(2, eveningRoster.BoardedCount);
+        Assert.Equal(3, await db.BoardingEvents.IgnoreQueryFilters().CountAsync()); // 1 morning + 2 evening preserved
+    }
 }

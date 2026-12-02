@@ -23,7 +23,7 @@
             <span>Back to Live Navigation</span>
         </button>
         <span class="clay-badge-mint" style="font-size:11px; font-weight:800;">
-            @DisplayBusNumber • @(AuthState.CurrentShift)
+            @DisplayBusNumber â€¢ @(AuthState.CurrentShift)
         </span>
     </div>
 
@@ -172,10 +172,10 @@
                     <div style="flex:1;">
                         <div style="font-size:15px; font-weight:900; color:#064e3b;">@_latestScanResult.StudentName</div>
                         <div style="font-size:12px; font-weight:700; color:#065f46;">
-                            @_latestScanResult.ClassSection • Adm: @_latestScanResult.AdmissionNumber
+                            @_latestScanResult.ClassSection â€¢ Adm: @_latestScanResult.AdmissionNumber
                         </div>
                         <div style="font-size:11px; color:#047857;">
-                            Parent: @_latestScanResult.ParentName • @_latestScanResult.BusNumber
+                            Parent: @_latestScanResult.ParentName â€¢ @_latestScanResult.BusNumber
                         </div>
                     </div>
                 </div>
@@ -206,7 +206,7 @@
                 @if (!string.IsNullOrWhiteSpace(_latestScanResult.StudentName))
                 {
                     <div style="font-size:11px; color:@textMain;">
-                        Student: @_latestScanResult.StudentName (@_latestScanResult.BusNumber) • @_latestScanResult.ScannedAtUtc.ToLocalTime().ToString("hh:mm:ss tt")
+                        Student: @_latestScanResult.StudentName (@_latestScanResult.BusNumber) â€¢ @_latestScanResult.ScannedAtUtc.ToLocalTime().ToString("hh:mm:ss tt")
                     </div>
                 }
             </div>
@@ -267,7 +267,7 @@
                             <div style="display:flex; flex-direction:column;">
                                 <span style="font-size:14px; font-weight:800; color:#181930;">@student.FullName</span>
                                 <span style="font-size:11px; color:#484552;">
-                                    @student.ClassSection • Adm @student.AdmissionNumber
+                                    @student.ClassSection â€¢ Adm @student.AdmissionNumber
                                 </span>
                                 <span style="font-size:11px; font-weight:700; color:#644bba; display:flex; align-items:center; gap:2px;">
                                     <span class="material-symbols-outlined" style="font-size:14px;">person</span>
@@ -309,7 +309,7 @@
                     else
                     {
                         <div style="font-size:11px; color:#64748b; padding-top:0.45rem; border-top:1px solid #f1f5f9; display:flex; justify-content:space-between;">
-                            <span>@(student.StopName ?? "Assigned Stop") • @(_liveRoster.BusNumber)</span>
+                            <span>@(student.StopName ?? "Assigned Stop") â€¢ @(_liveRoster.BusNumber)</span>
                             <span>Tap Scan Student above</span>
                         </div>
                     }
@@ -327,7 +327,7 @@
                     <img src="@LastScannedStudent.AvatarUrl" alt="@LastScannedStudent.FullName" style="width:2.5rem; height:2.5rem; border-radius:50%; object-fit:cover; border:2px solid #ffffff;" />
                     <div style="display:flex; flex-direction:column;">
                         <span style="font-size:13px; font-weight:800; color:#18715b;">@LastScannedStudent.FullName</span>
-                        <span style="font-size:11px; color:#18715b;">@LastScannedStudent.StopName • @LastScannedStudent.InOutStatus</span>
+                        <span style="font-size:11px; color:#18715b;">@LastScannedStudent.StopName â€¢ @LastScannedStudent.InOutStatus</span>
                     </div>
                 </div>
                 <span class="clay-badge-mint" style="background:#ffffff; color:#0c6b55; font-size:10px; font-weight:800; padding:0.25rem 0.5rem;">JUST SCANNED</span>
@@ -343,7 +343,7 @@
                             <img src="@student.AvatarUrl" alt="@student.FullName" style="width:2.5rem; height:2.5rem; border-radius:50%; object-fit:cover;" />
                             <div style="display:flex; flex-direction:column;">
                                 <span style="font-size:14px; font-weight:800; color:#181930;">@student.FullName</span>
-                                <span style="font-size:11px; color:#484552;">@student.Grade • @student.SeatNumber</span>
+                                <span style="font-size:11px; color:#484552;">@student.Grade â€¢ @student.SeatNumber</span>
                                 <span style="font-size:11px; font-weight:700; color:#644bba; display:flex; align-items:center; gap:2px; margin-top:1px;">
                                     <span class="material-symbols-outlined" style="font-size:14px;">pin_drop</span>
                                     Stop #@student.StopSequence: @student.StopName
@@ -395,6 +395,15 @@
         <span class="material-symbols-outlined" style="font-size:24px;">task_alt</span>
         <span>Confirm Stop Audit & Resume Navigation</span>
     </button>
+
+    <!-- Reached School / Switch Shift (Reset Evening Scanner to 0/N) -->
+    <button class="clay-btn-oversized"
+            disabled="@_isMarkingReachedSchool"
+            style="min-height:3.5rem; background:linear-gradient(135deg, #0c6b55 0%, #059669 100%); color:#ffffff; border:none; border-radius:1.25rem; padding:0.875rem; font-weight:800; font-size:0.95rem; cursor:pointer; box-shadow:0 8px 20px rgba(12,107,85,0.32); display:flex; align-items:center; justify-content:center; gap:0.5rem;"
+            @onclick="MarkReachedSchoolAsync">
+        <span class="material-symbols-outlined" style="font-size:24px;">school</span>
+        <span>@(_isMarkingReachedSchool ? "Resetting Shift..." : (AuthState.CurrentShift == "Morning" ? $"Reached School â€¢ Prepare Evening (0/{SummaryTotalCount})" : $"Complete Evening â€¢ Reset Scanner (0/{SummaryTotalCount})"))</span>
+    </button>
 </div>
 
 @code {
@@ -404,6 +413,7 @@
     private string? _scannerAlertMessage;
     private bool _isScanning;
     private bool _isSyncingOffline;
+    private bool _isMarkingReachedSchool;
     private bool _showManualEntry;
     private string _manualTokenInput = string.Empty;
 
@@ -665,6 +675,51 @@
 
         NotificationService.ShowToast("Stop Completed", "Proceeding to next stop on route.", "Success");
         Navigation.NavigateTo("/");
+    }
+
+    private async Task MarkReachedSchoolAsync()
+    {
+        if (_isMarkingReachedSchool) return;
+        _isMarkingReachedSchool = true;
+        StateHasChanged();
+
+        try
+        {
+            var loc = await ScannerService.CaptureLocationAndDeviceAsync();
+            var token = AuthState.CurrentSession?.AccessToken ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(token) && !token.StartsWith("demo-", StringComparison.OrdinalIgnoreCase))
+            {
+                var res = await DriverApi.MarkReachedSchoolAsync(AuthState.CurrentShift, loc.Latitude, loc.Longitude);
+                if (res != null && res.Success)
+                {
+                    _latestScanResult = null;
+                    _liveRoster = res.FreshRoster;
+                    AuthState.SwitchShift(res.ActiveShift);
+                    await PlayFeedbackToneAsync(true);
+                    NotificationService.ShowToast("Reached School", res.Message, "Success");
+                    return;
+                }
+            }
+
+            // Fallback offline/demo mode reset
+            var nextShift = AuthState.CurrentShift == "Morning" ? "Evening" : "Morning";
+            AuthState.SwitchShift(nextShift);
+            foreach (var s in Students)
+            {
+                s.IsBoarded = false;
+                s.BoardedAt = null;
+                s.IsDeboarded = false;
+                s.DeboardedAt = null;
+            }
+            LastScannedStudent = null;
+            _latestScanResult = null;
+            NotificationService.ShowToast("Reached School", $"Switched to {nextShift} shift (0/{SummaryTotalCount} scanned).", "Success");
+        }
+        finally
+        {
+            _isMarkingReachedSchool = false;
+            StateHasChanged();
+        }
     }
 
     public void Dispose()

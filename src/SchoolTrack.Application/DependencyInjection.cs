@@ -106,6 +106,7 @@ public static class DependencyInjection
         services.AddScoped<Features.Boarding.SyncOfflineBarcodeScansCommandHandler>();
         services.AddScoped<Features.Boarding.GetDriverBusRosterQueryHandler>();
         services.AddScoped<Features.Boarding.GetBoardingAuditLogsQueryHandler>();
+        services.AddScoped<Features.Boarding.CompleteShiftAndStartNextTripCommandHandler>();
 
         return services;
     }

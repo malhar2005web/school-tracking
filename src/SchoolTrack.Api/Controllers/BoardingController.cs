@@ -22,6 +22,7 @@ public sealed class BoardingController : ControllerBase
     private readonly SyncOfflineBarcodeScansCommandHandler _syncHandler;
     private readonly GetDriverBusRosterQueryHandler _rosterHandler;
     private readonly GetBoardingAuditLogsQueryHandler _auditHandler;
+    private readonly CompleteShiftAndStartNextTripCommandHandler _reachedSchoolHandler;
     private readonly ICurrentUser _currentUser;
 
     public BoardingController(
@@ -29,12 +30,14 @@ public sealed class BoardingController : ControllerBase
         SyncOfflineBarcodeScansCommandHandler syncHandler,
         GetDriverBusRosterQueryHandler rosterHandler,
         GetBoardingAuditLogsQueryHandler auditHandler,
+        CompleteShiftAndStartNextTripCommandHandler reachedSchoolHandler,
         ICurrentUser currentUser)
     {
         _scanHandler = scanHandler;
         _syncHandler = syncHandler;
         _rosterHandler = rosterHandler;
         _auditHandler = auditHandler;
+        _reachedSchoolHandler = reachedSchoolHandler;
         _currentUser = currentUser;
     }
 
@@ -138,5 +141,32 @@ public sealed class BoardingController : ControllerBase
             cancellationToken);
 
         return Ok(ApiResponse<IReadOnlyList<BoardingAttendanceAuditDto>>.Ok(logs, "Boarding audit logs retrieved.", HttpContext.TraceIdentifier));
+    }
+
+    /// <summary>
+    /// Marks the active trip (e.g. Morning pickup) complete when the bus reaches school and opens a fresh Evening/next-shift trip so boarding scans reset to 0/N.
+    /// </summary>
+    [HttpPost(ApiRoutes.Boarding.ReachedSchool)]
+    [Authorize(Policy = AuthorizationExtensions.RequireDriver)]
+    [ProducesResponseType(typeof(ApiResponse<ReachedSchoolResponseDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<ReachedSchoolResponseDto>>> ReachedSchool(
+        [FromBody] ReachedSchoolRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.SchoolId.HasValue)
+        {
+            return Unauthorized(ApiResponse<ReachedSchoolResponseDto>.Fail("Driver authentication context missing.", HttpContext.TraceIdentifier));
+        }
+
+        var result = await _reachedSchoolHandler.HandleAsync(
+            new CompleteShiftAndStartNextTripCommand(
+                _currentUser.UserId.Value,
+                _currentUser.SchoolId.Value,
+                request?.CurrentShift,
+                request?.Latitude,
+                request?.Longitude),
+            cancellationToken);
+
+        return Ok(ApiResponse<ReachedSchoolResponseDto>.Ok(result, result.Message, HttpContext.TraceIdentifier));
     }
 }

@@ -80,13 +80,14 @@ public sealed class ProcessBarcodeScanCommandHandler
             return Failure("UNAUTHORIZED_DRIVER", "You do not have an active bus assigned. Contact dispatch.", utcNow, command);
         }
 
-        // 2. Resolve active trip on driver's bus (auto-bind active or today's scheduled trip)
+        // 2. Resolve active trip on driver's bus (auto-bind newest active or today's scheduled trip)
         var activeTrip = await _context.Trips
             .IgnoreQueryFilters()
             .Include(t => t.Route)
-            .FirstOrDefaultAsync(t => t.SchoolId == command.SchoolId && t.BusId == driverBus.Id &&
-                                      (t.Status == TripStatuses.Started || t.Status == TripStatuses.InTransit),
-                cancellationToken);
+            .Where(t => t.SchoolId == command.SchoolId && t.BusId == driverBus.Id &&
+                        (t.Status == TripStatuses.Started || t.Status == TripStatuses.InTransit))
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (activeTrip == null)
         {
@@ -94,8 +95,9 @@ public sealed class ProcessBarcodeScanCommandHandler
             activeTrip = await _context.Trips
                 .IgnoreQueryFilters()
                 .Include(t => t.Route)
-                .FirstOrDefaultAsync(t => t.SchoolId == command.SchoolId && t.BusId == driverBus.Id && t.TripDate == today && t.Status == TripStatuses.Scheduled,
-                    cancellationToken);
+                .Where(t => t.SchoolId == command.SchoolId && t.BusId == driverBus.Id && t.TripDate == today && t.Status == TripStatuses.Scheduled)
+                .OrderByDescending(t => t.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
 
             if (activeTrip != null)
             {
@@ -598,9 +600,10 @@ public sealed class GetDriverBusRosterQueryHandler
         var activeTrip = await _context.Trips
             .IgnoreQueryFilters()
             .Include(t => t.Route)
-            .FirstOrDefaultAsync(t => t.SchoolId == query.SchoolId && t.BusId == bus.Id &&
-                                      (t.Status == TripStatuses.Started || t.Status == TripStatuses.InTransit),
-                cancellationToken);
+            .Where(t => t.SchoolId == query.SchoolId && t.BusId == bus.Id &&
+                        (t.Status == TripStatuses.Started || t.Status == TripStatuses.InTransit))
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
 
         // Strictly return ONLY students assigned to this authenticated driver's bus
         var students = await _context.Students
@@ -724,5 +727,218 @@ public sealed class GetBoardingAuditLogsQueryHandler
             Latitude: b.Latitude,
             Longitude: b.Longitude,
             DeviceId: b.DeviceId)).ToList();
+    }
+}
+
+public sealed record CompleteShiftAndStartNextTripCommand(
+    Guid DriverUserId,
+    Guid SchoolId,
+    string? CurrentShift = null,
+    decimal? Latitude = null,
+    decimal? Longitude = null);
+
+public sealed class CompleteShiftAndStartNextTripCommandHandler
+{
+    private readonly IApplicationDbContext _context;
+    private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly ITrackingBroadcaster _broadcaster;
+    private readonly GetDriverBusRosterQueryHandler _rosterHandler;
+
+    public CompleteShiftAndStartNextTripCommandHandler(
+        IApplicationDbContext context,
+        IDateTimeProvider dateTimeProvider,
+        ITrackingBroadcaster broadcaster,
+        GetDriverBusRosterQueryHandler rosterHandler)
+    {
+        _context = context;
+        _dateTimeProvider = dateTimeProvider;
+        _broadcaster = broadcaster;
+        _rosterHandler = rosterHandler;
+    }
+
+    public async Task<ReachedSchoolResponseDto> HandleAsync(
+        CompleteShiftAndStartNextTripCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var utcNow = _dateTimeProvider.UtcNow;
+
+        var driver = await _context.Drivers
+            .IgnoreQueryFilters()
+            .Include(d => d.User)
+            .FirstOrDefaultAsync(d => d.UserId == command.DriverUserId && d.SchoolId == command.SchoolId, cancellationToken)
+            ?? throw new UnauthorizedAccessException("Driver profile not found.");
+
+        var assignment = await _context.BusAssignments
+            .IgnoreQueryFilters()
+            .Include(ba => ba.Bus)
+            .FirstOrDefaultAsync(ba => ba.SchoolId == command.SchoolId && ba.DriverId == driver.Id && ba.IsCurrent, cancellationToken);
+
+        var bus = assignment?.Bus ?? await _context.Buses
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(b => b.SchoolId == command.SchoolId && b.DriverId == driver.Id && b.IsActive, cancellationToken)
+            ?? throw new KeyNotFoundException("No bus is assigned to this driver.");
+
+        var activeTrips = await _context.Trips
+            .IgnoreQueryFilters()
+            .Where(t => t.SchoolId == command.SchoolId && t.BusId == bus.Id &&
+                        (t.Status == TripStatuses.Started || t.Status == TripStatuses.InTransit || t.Status == TripStatuses.Arrived))
+            .OrderByDescending(t => t.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        string completedShift = TripShifts.Morning;
+        int notifiedCount = 0;
+
+        if (activeTrips.Count > 0)
+        {
+            var latestActive = activeTrips[0];
+            completedShift = latestActive.Shift;
+
+            // Collect students who boarded the completed trip so their parents get arrival confirmation
+            var boardedStudentIds = await _context.BoardingEvents
+                .IgnoreQueryFilters()
+                .Where(b => b.TripId == latestActive.Id && b.ScanStatus == BoardingScanTypes.StatusConfirmed)
+                .Select(b => b.StudentId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            foreach (var trip in activeTrips)
+            {
+                if (trip.Status == TripStatuses.Started)
+                    trip.TransitionTo(TripStatuses.InTransit, command.DriverUserId, "Transitioned for shift completion", utcNow);
+                if (trip.Status == TripStatuses.InTransit)
+                    trip.TransitionTo(TripStatuses.Arrived, command.DriverUserId, "Bus arrived at destination", utcNow);
+                if (trip.Status == TripStatuses.Arrived)
+                    trip.TransitionTo(TripStatuses.Completed, command.DriverUserId, "Reached school / shift completed by driver", utcNow);
+            }
+
+            if (boardedStudentIds.Count > 0)
+            {
+                var school = await _context.Schools.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id == command.SchoolId, cancellationToken);
+
+                var students = await _context.Students
+                    .IgnoreQueryFilters()
+                    .Include(s => s.PrimaryParent)
+                    .Include(s => s.ParentLinks).ThenInclude(pl => pl.Parent)
+                    .Where(s => boardedStudentIds.Contains(s.Id))
+                    .ToListAsync(cancellationToken);
+
+                var isMorningCompleted = completedShift == TripShifts.Morning;
+                var title = isMorningCompleted ? "Bus Reached School" : "Evening Drop-off Complete";
+
+                foreach (var student in students)
+                {
+                    var parentMap = new Dictionary<Guid, Parent>();
+                    if (student.PrimaryParent != null) parentMap[student.PrimaryParent.Id] = student.PrimaryParent;
+                    foreach (var pl in student.ParentLinks)
+                    {
+                        if (pl.Parent != null) parentMap[pl.Parent.Id] = pl.Parent;
+                    }
+
+                    foreach (var parent in parentMap.Values)
+                    {
+                        notifiedCount++;
+                        _context.ParentNotifications.Add(new ParentNotification
+                        {
+                            Id = Guid.CreateVersion7(),
+                            SchoolId = command.SchoolId,
+                            ParentId = parent.Id,
+                            ParentUserId = parent.UserId,
+                            StudentId = student.Id,
+                            BusId = bus.Id,
+                            Title = title,
+                            Message = isMorningCompleted
+                                ? $"{bus.BusNumber} has safely reached {school?.Name ?? "school"} with {student.FullName}."
+                                : $"{bus.BusNumber} completed the evening drop-off trip for {student.FullName}.",
+                            EventType = BoardingScanTypes.EventDropping,
+                            BusNumber = bus.BusNumber,
+                            Latitude = command.Latitude,
+                            Longitude = command.Longitude,
+                            LocationLabel = isMorningCompleted ? "School Gate Arrival" : "Route Complete",
+                            DeliveryChannel = "SignalR+InApp",
+                            PushProviderStatus = "NotConfigured",
+                            IsRead = false,
+                            OccurredAt = utcNow
+                        });
+                    }
+                }
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(command.CurrentShift))
+        {
+            completedShift = command.CurrentShift.Equals("Evening", StringComparison.OrdinalIgnoreCase) ||
+                             command.CurrentShift.Equals("Afternoon", StringComparison.OrdinalIgnoreCase)
+                ? TripShifts.Afternoon
+                : TripShifts.Morning;
+        }
+
+        var nextShift = completedShift == TripShifts.Morning ? TripShifts.Afternoon : TripShifts.Morning;
+
+        // Resolve route matching nextShift (or bus's assigned route / active trip route)
+        var preferredDirection = nextShift == TripShifts.Afternoon
+            ? RouteDirectionTypes.AfternoonDrop
+            : RouteDirectionTypes.MorningPickup;
+
+        var routeId = activeTrips.FirstOrDefault()?.RouteId
+            ?? bus.RouteId
+            ?? await _context.Routes.IgnoreQueryFilters()
+                .Where(r => r.SchoolId == command.SchoolId && r.DirectionType == preferredDirection && r.IsActive)
+                .Select(r => (Guid?)r.Id)
+                .FirstOrDefaultAsync(cancellationToken)
+            ?? await _context.Routes.IgnoreQueryFilters()
+                .Where(r => r.SchoolId == command.SchoolId && r.IsActive)
+                .Select(r => (Guid?)r.Id)
+                .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("No active route found for school.");
+
+        var nextTrip = new Trip
+        {
+            Id = Guid.CreateVersion7(),
+            SchoolId = command.SchoolId,
+            RouteId = routeId,
+            BusId = bus.Id,
+            DriverId = driver.Id,
+            TripDate = DateOnly.FromDateTime(utcNow.UtcDateTime),
+            Shift = nextShift,
+            Status = TripStatuses.Scheduled,
+            ScheduledStartAt = utcNow,
+            CreatedAt = utcNow.AddSeconds(1)
+        };
+        nextTrip.TransitionTo(TripStatuses.Started, command.DriverUserId, $"Auto-opened for {nextShift} boarding after Reached School", utcNow);
+        nextTrip.TransitionTo(TripStatuses.InTransit, command.DriverUserId, $"Ready for {nextShift} student barcode scans", utcNow);
+
+        _context.Trips.Add(nextTrip);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        await _broadcaster.BroadcastTripStatusChangedAsync(new TripStatusChangedDto(
+            TripId: nextTrip.Id,
+            SchoolId: command.SchoolId,
+            RouteId: routeId,
+            RouteName: bus.PrimaryRoute?.Name ?? "Assigned Route",
+            BusId: bus.Id,
+            BusNumber: bus.BusNumber,
+            DriverId: driver.Id,
+            DriverName: driver.User?.FullName ?? "Driver",
+            PreviousStatus: TripStatuses.Completed,
+            NewStatus: TripStatuses.InTransit,
+            Timestamp: utcNow,
+            Notes: $"Shift switched to {nextShift}"), cancellationToken);
+
+        var freshRoster = await _rosterHandler.HandleAsync(
+            new GetDriverBusRosterQuery(command.DriverUserId, command.SchoolId),
+            cancellationToken);
+
+        var displayNextShift = nextShift == TripShifts.Afternoon ? "Evening" : "Morning";
+        var msg = completedShift == TripShifts.Morning
+            ? $"Reached School! Morning trip closed. Evening boarding scanner is ready (0/{freshRoster.TotalStudents})."
+            : $"Evening trip completed! Scanner reset to 0/{freshRoster.TotalStudents} for Morning.";
+
+        return new ReachedSchoolResponseDto(
+            Success: true,
+            CompletedShift: completedShift == TripShifts.Afternoon ? "Evening" : "Morning",
+            ActiveShift: displayNextShift,
+            Message: msg,
+            ParentsNotifiedCount: notifiedCount,
+            FreshRoster: freshRoster);
     }
 }

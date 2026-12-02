@@ -10,6 +10,7 @@ public interface IDriverApiClient
     Task<DriverBusRosterDto?> GetLiveBusRosterAsync();
     Task<BarcodeScanResponseDto?> ScanStudentBarcodeAsync(BarcodeScanRequest request);
     Task<List<BarcodeScanResponseDto>> SyncOfflineBarcodeScansAsync(OfflineBarcodeSyncRequest request);
+    Task<ReachedSchoolResponseDto?> MarkReachedSchoolAsync(string? currentShift = null, decimal? latitude = null, decimal? longitude = null);
     Task<DriverActiveRouteModel?> GetActiveRouteAsync(Guid busId, string shift = "Morning");
     Task<List<DriverManifestStudentModel>> GetStudentManifestAsync(Guid tripId, string shift = "Morning");
     Task<bool> ManualCheckInStudentAsync(Guid tripId, Guid studentId, string reason);

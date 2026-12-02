@@ -244,6 +244,27 @@ public class DriverApiClient : IDriverApiClient
         }
     }
 
+    public async Task<ReachedSchoolResponseDto?> MarkReachedSchoolAsync(string? currentShift = null, decimal? latitude = null, decimal? longitude = null)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsJsonAsync(
+                _endpoint.BuildUri("/api/v1/boarding/reached-school"),
+                new ReachedSchoolRequest(currentShift, latitude, longitude));
+            if (!res.IsSuccessStatusCode)
+                return null;
+
+            var body = await res.Content.ReadFromJsonAsync<ApiResponse<ReachedSchoolResponseDto>>();
+            return body?.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "MarkReachedSchoolAsync failed.");
+            return null;
+        }
+    }
+
     public async Task<DriverActiveRouteModel?> GetActiveRouteAsync(Guid busId, string shift = "Morning")
     {
         try

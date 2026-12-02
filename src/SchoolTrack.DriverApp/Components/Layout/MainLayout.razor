@@ -44,9 +44,19 @@ else
 
                     <!-- Driver Profile Avatar -->
                     <button style="border:none; background:transparent; padding:0; cursor:pointer;" @onclick='() => Navigation.NavigateTo("/safety")'>
-                        <img src="@(AuthState.CurrentSession?.AvatarUrl ?? "https://lh3.googleusercontent.com/aida-public/AB6AXuAFrPPwe8Q228TD2qqumI7mbdRj2huhzXJ4IIeNLkiVyNwREAD3fXB8WR9UWI-f8oqn-DfnM14NsLr_fA8gCMOJ7DyskjIurGpVIpCCrZMohsoTpDMxaSHZuKEm3D4xBsoHZz1e8tkLGYnm8lCsOnMbHDKIngoN98ofTTAb1SYpTPusgVlhuXGmx9FQ0fUtpb6TsaDZGIjALJusVxxi2cofTOGO4YO2J4TES6BjmVM")"
-                             alt="Driver Profile"
-                             style="width:2.25rem; height:2.25rem; border-radius:50%; object-fit:cover; border:2px solid #ffffff; box-shadow:0 4px 10px rgba(0,0,0,0.1);" />
+                        @if (!string.IsNullOrWhiteSpace(AuthState.CurrentSession?.AvatarUrl))
+                        {
+                            <img src="@AuthState.CurrentSession.AvatarUrl"
+                                 alt="Driver"
+                                 style="width:2.25rem; height:2.25rem; border-radius:50%; object-fit:cover; border:2px solid #ffffff; box-shadow:0 4px 10px rgba(0,0,0,0.1);" />
+                        }
+                        else
+                        {
+                            var initials = string.Join("", (AuthState.CurrentSession?.FullName ?? "DR").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+                            <div style="width:2.25rem; height:2.25rem; border-radius:50%; background:#0c6b55; color:#ffffff; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:900; border:2px solid #ffffff; box-shadow:0 4px 10px rgba(0,0,0,0.1);">
+                                @(string.IsNullOrEmpty(initials) ? "DR" : initials)
+                            </div>
+                        }
                     </button>
                 </div>
             </div>

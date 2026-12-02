@@ -61,6 +61,7 @@ public static class ApiRoutes
         public const string SyncOffline = "sync-offline";
         public const string DriverRoster = "driver-roster";
         public const string AuditLogs = "audit-logs";
+        public const string ReachedSchool = "reached-school";
     }
 
     public static class Drivers

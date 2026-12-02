@@ -1,4 +1,4 @@
-﻿@page "/driver"
+@page "/driver"
 @page "/driver/navigation"
 @layout Layout.DriverLayout
 @inject IDriverApiClient DriverApi
@@ -229,15 +229,27 @@
                 <span class="material-symbols-outlined" style="font-size:26px;">check_circle</span>
                 <div style="display:flex; flex-direction:column; text-align:left;">
                     <span>ARRIVED AT STOP @(ActiveRoute?.CurrentStopIndex ?? 4)</span>
-                    <span style="font-size:11px; font-weight:600; opacity:0.85;">Open RFID Scanner & Passenger Roster</span>
+                    <span style="font-size:11px; font-weight:600; opacity:0.85;">Open Barcode Scanner & Passenger Roster</span>
+                </div>
+            </button>
+
+            <!-- Reached School / Switch to Evening (0/N Reset) -->
+            <button class="clay-btn-oversized"
+                    disabled="@_isMarkingReachedSchool"
+                    style="min-height:3.5rem; background:linear-gradient(135deg, #4338ca 0%, #644bba 100%); color:#ffffff; border:none; border-radius:1.25rem; padding:0.875rem 1rem; font-weight:800; font-size:1rem; cursor:pointer; box-shadow:0 8px 20px rgba(67,56,202,0.35); display:flex; align-items:center; justify-content:center; gap:0.75rem;"
+                    @onclick="HandleReachedSchoolAsync">
+                <span class="material-symbols-outlined" style="font-size:24px;">school</span>
+                <div style="display:flex; flex-direction:column; text-align:left;">
+                    <span>@(_isMarkingReachedSchool ? "UPDATING TRIP..." : (CurrentShift == "Morning" ? "REACHED SCHOOL" : "COMPLETE EVENING ROUTE"))</span>
+                    <span style="font-size:10px; font-weight:600; opacity:0.9;">@(CurrentShift == "Morning" ? "Complete Morning & Reset Evening Scanner to 0" : "Finish Evening Drop-off & Reset Scanner")</span>
                 </div>
             </button>
 
             <!-- Complete and Close Trip Button -->
             <button class="clay-btn-oversized"
-                    style="min-height:3.5rem; background:#ba1a1a; color:#ffffff; border:none; border-radius:1.25rem; padding:0.875rem 1rem; font-weight:800; font-size:1rem; cursor:pointer; box-shadow:0 8px 20px rgba(186,26,26,0.35); display:flex; align-items:center; justify-content:center; gap:0.75rem;"
+                    style="min-height:3.25rem; background:#ba1a1a; color:#ffffff; border:none; border-radius:1.25rem; padding:0.75rem 1rem; font-weight:800; font-size:0.95rem; cursor:pointer; box-shadow:0 6px 16px rgba(186,26,26,0.3); display:flex; align-items:center; justify-content:center; gap:0.75rem;"
                     @onclick="() => _showCloseTripModal = true">
-                <span class="material-symbols-outlined" style="font-size:24px;">flag_circle</span>
+                <span class="material-symbols-outlined" style="font-size:22px;">flag_circle</span>
                 <div style="display:flex; flex-direction:column; text-align:left;">
                     <span>END & CLOSE @(CurrentShift.ToUpper()) TRIP</span>
                     <span style="font-size:10px; font-weight:600; opacity:0.85;">Finish Shift • Notify Dispatch & Parents</span>
@@ -301,6 +313,7 @@
     private string CurrentShift => AuthState.CurrentShift;
     private bool _mapInitialized;
     private bool _showCloseTripModal = false;
+    private bool _isMarkingReachedSchool = false;
 
     // Real Device Location State
     private double _busLat = 18.5204;
@@ -447,6 +460,44 @@
     {
         AuthState.ResetTrip();
         StateHasChanged();
+    }
+
+    private async Task HandleReachedSchoolAsync()
+    {
+        if (_isMarkingReachedSchool) return;
+        _isMarkingReachedSchool = true;
+        StateHasChanged();
+
+        try
+        {
+            var token = AuthState.CurrentSession?.AccessToken ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(token) && !token.StartsWith("demo-", StringComparison.OrdinalIgnoreCase))
+            {
+                var res = await DriverApi.MarkReachedSchoolAsync(CurrentShift, (decimal)_busLat, (decimal)_busLng);
+                if (res != null && res.Success)
+                {
+                    AuthState.SwitchShift(res.ActiveShift);
+                    await LoadRouteData();
+                    _mapInitialized = false;
+                    NotificationService.ShowToast("Reached School", res.Message, "Success");
+                    Navigation.NavigateTo("/driver/roster");
+                    return;
+                }
+            }
+
+            // Fallback offline/demo shift cycle
+            var nextShift = CurrentShift == "Morning" ? "Evening" : "Morning";
+            AuthState.SwitchShift(nextShift);
+            await LoadRouteData();
+            _mapInitialized = false;
+            NotificationService.ShowToast("Reached School", $"Switched to {nextShift} shift (Scanner reset to 0).", "Success");
+            Navigation.NavigateTo("/driver/roster");
+        }
+        finally
+        {
+            _isMarkingReachedSchool = false;
+            StateHasChanged();
+        }
     }
 
     private async Task ConfirmCloseTrip()
