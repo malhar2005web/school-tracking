@@ -65,10 +65,53 @@ public sealed class BarcodeScannerService : IBarcodeScannerService
                         available?.OrderBy(r => Math.Abs((r.Width * r.Height) - (1280 * 720))).FirstOrDefault()
                         ?? available?.FirstOrDefault() ?? default
                 },
-                ZoomFactor = 1.5f,
+                ZoomFactor = 1.0f,
                 HorizontalOptions = LayoutOptions.Fill,
                 VerticalOptions = LayoutOptions.Fill
             };
+
+#if ANDROID
+            void ApplyAndroidCameraTuning(float zoomRatio)
+            {
+                try
+                {
+                    var handler = reader.Handler;
+                    if (handler == null) return;
+
+                    var cmField = handler.GetType().GetField("cameraManager",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
+                        ?? handler.GetType().BaseType?.GetField("cameraManager",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+
+                    var cameraManager = cmField?.GetValue(handler);
+                    if (cameraManager == null) return;
+
+                    // Keep full uncropped camera field of view (FitCenter) when zoomed out at 1.0x
+                    var previewField = cameraManager.GetType().GetField("_cameraPreview",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                    if (previewField?.GetValue(cameraManager) is AndroidX.Camera.View.PreviewView previewView)
+                    {
+                        previewView.SetScaleType(AndroidX.Camera.View.PreviewView.ScaleType.FitCenter);
+                    }
+
+                    // Apply true optical/digital CameraX zoom ratio (1.0x, 1.5x, 2.0x, 2.5x)
+                    var cameraField = cameraManager.GetType().GetField("_camera",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                    if (cameraField?.GetValue(cameraManager) is AndroidX.Camera.Core.ICamera camera)
+                    {
+                        var zoomState = camera.CameraInfo?.ZoomState?.Value as AndroidX.Camera.Core.IZoomState;
+                        var minZ = zoomState?.MinZoomRatio ?? 1.0f;
+                        var maxZ = zoomState?.MaxZoomRatio ?? 4.0f;
+                        var clamped = Math.Clamp(zoomRatio, minZ, maxZ);
+                        camera.CameraControl?.SetZoomRatio(clamped);
+                    }
+                }
+                catch
+                {
+                    // Fallback gracefully to MAUI ZoomFactor
+                }
+            }
+#endif
 
             bool handled = false;
             var modalPage = new ContentPage
@@ -156,6 +199,9 @@ public sealed class BarcodeScannerService : IBarcodeScannerService
                     try
                     {
                         reader.ZoomFactor = factor;
+#if ANDROID
+                        ApplyAndroidCameraTuning(factor);
+#endif
                         UpdateZoomStyles(factor);
                     }
                     catch { }
@@ -163,7 +209,7 @@ public sealed class BarcodeScannerService : IBarcodeScannerService
                 zoomBtnsList.Add((zBtn, factor));
                 zoomButtons.Children.Add(zBtn);
             }
-            UpdateZoomStyles(1.5f);
+            UpdateZoomStyles(1.0f);
 
             var tapToFocus = new TapGestureRecognizer();
             tapToFocus.Tapped += (_, _) =>
@@ -172,14 +218,13 @@ public sealed class BarcodeScannerService : IBarcodeScannerService
             };
             reader.GestureRecognizers.Add(tapToFocus);
 
-            modalPage.Appearing += (_, _) =>
+            modalPage.Appearing += async (_, _) =>
             {
-                modalPage.Dispatcher.StartTimer(TimeSpan.FromMilliseconds(1400), () =>
-                {
-                    if (handled) return false;
-                    try { reader.AutoFocus(); } catch { }
-                    return !handled;
-                });
+                // Apply uncropped normal 1.0x camera preview once CameraX initializes
+                await Task.Delay(350);
+#if ANDROID
+                ApplyAndroidCameraTuning(1.0f);
+#endif
             };
 
             var guideFrame = new Border
@@ -220,7 +265,7 @@ public sealed class BarcodeScannerService : IBarcodeScannerService
                     },
                     new Label
                     {
-                        Text = "Hold card 15-35 cm away • Auto-zoom & multi-angle active • Tap screen to focus",
+                        Text = "Hold ID card comfortably in frame • Tap screen to focus • Pinch or use zoom pills",
                         FontSize = 12,
                         TextColor = Color.FromArgb("#E1E0FF"),
                         HorizontalTextAlignment = TextAlignment.Center
