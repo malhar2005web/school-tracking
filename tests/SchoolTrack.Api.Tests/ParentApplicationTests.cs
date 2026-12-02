@@ -1,6 +1,7 @@
+extern alias ParentUnified;
 using Microsoft.Extensions.Logging.Abstractions;
-using SchoolTrack.ParentApp.Models;
-using SchoolTrack.ParentApp.Services;
+using ParentUnified::SchoolTrack.ParentApp.Models;
+using ParentUnified::SchoolTrack.ParentApp.Services;
 using Xunit;
 
 namespace SchoolTrack.Api.Tests;

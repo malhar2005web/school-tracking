@@ -1,5 +1,7 @@
 @page "/students"
 @layout Layout.MainLayout
+@using SchoolTrack.Admin.Components.Shared
+@using SchoolTrack.Shared.DTOs.Boarding
 @inject IApiClient ApiClient
 @inject AdminAuthStateProvider AuthState
 
@@ -24,17 +26,21 @@
         </div>
 
         <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-            <button class="clay-btn clay-btn-surface" type="button" @onclick="ExportRoster">
-                <span class="material-symbols-outlined" style="font-size: 1.125rem; color: var(--color-primary);">download</span>
-                <span>Export CSV / PDF</span>
+            <button class="clay-btn @(_activeView == "roster" ? "clay-btn-primary" : "clay-btn-surface")" type="button" @onclick='() => SwitchView("roster")'>
+                <span class="material-symbols-outlined" style="font-size: 1.125rem;">groups</span>
+                <span>Roster (@_allStudents.Count)</span>
             </button>
-            <button class="clay-btn clay-btn-surface" type="button" @onclick="SyncBadges">
-                <span class="material-symbols-outlined" style="font-size: 1.125rem; color: var(--color-secondary);">sync</span>
-                <span>Bulk Sync RFID Badges</span>
-            </button>
-            <button class="clay-btn clay-btn-primary" type="button" @onclick="() => _showIssuePassModal = true">
+            <button class="clay-btn @(_activeView == "idcards" ? "clay-btn-primary" : "clay-btn-surface")" type="button" @onclick='() => SwitchView("idcards")'>
                 <span class="material-symbols-outlined" style="font-size: 1.125rem;">badge</span>
-                <span>+ Issue Temp RFID Pass</span>
+                <span>Student ID Cards (@_idCards.Count)</span>
+            </button>
+            <button class="clay-btn @(_activeView == "audit" ? "clay-btn-primary" : "clay-btn-surface")" type="button" @onclick='() => SwitchView("audit")'>
+                <span class="material-symbols-outlined" style="font-size: 1.125rem;">fact_check</span>
+                <span>Boarding Audit</span>
+            </button>
+            <button class="clay-btn clay-btn-surface" type="button" @onclick="() => _showIssuePassModal = true">
+                <span class="material-symbols-outlined" style="font-size: 1.125rem;">add_card</span>
+                <span>+ Issue Temp Pass</span>
             </button>
         </div>
     </div>
@@ -148,74 +154,123 @@
         </div>
     </div>
 
-    <!-- Student Roster Table -->
-    <div class="clay-card" style="padding: 1.5rem; background: #ffffff;">
-        <div class="clay-table-container">
-            <table class="clay-table">
-                <thead>
-                    <tr>
-                        <th>Student Name & ID</th>
-                        <th>Class / Division</th>
-                        <th>Assigned Bus & Seat</th>
-                        <th>RFID Badge Serial</th>
-                        <th>Morning Status</th>
-                        <th>Emergency Contact</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var s in _filteredStudents)
-                    {
-                        <tr>
-                            <td>
-                                <div style="display: flex; align-items: center; gap: 0.75rem;">
-                                    <div style="width: 2.25rem; height: 2.25rem; border-radius: 9999px; background: var(--color-surface-container); color: var(--color-primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.8125rem;">
-                                        @s.FirstName[0]@s.LastName[0]
-                                    </div>
-                                    <div style="display: flex; flex-direction: column;">
-                                        <span style="font-weight: 700; color: var(--color-on-surface);">@s.FirstName @s.LastName</span>
-                                        <span style="font-size: 0.6875rem; color: var(--color-on-surface-variant);">@s.AdmissionNumber</span>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <span style="font-weight: 600;">@s.ClassName</span>
-                            </td>
-                            <td>
-                                <div style="display: flex; flex-direction: column;">
-                                    <span style="font-weight: 700; color: var(--color-primary);">Bus #14</span>
-                                    <span style="font-size: 0.6875rem; color: var(--color-on-surface-variant);">Seat: @(s.SeatNumber ?? "Unassigned")</span>
-                                </div>
-                            </td>
-                            <td>
-                                <span class="clay-badge clay-badge-neutral">
-                                    <span class="material-symbols-outlined" style="font-size: 0.875rem;">badge</span>
-                                    <span>@(s.AssignedCardUid ?? "Not Assigned")</span>
-                                </span>
-                            </td>
-                            <td>
-                                <span class="clay-badge clay-badge-secondary">
-                                    <span class="material-symbols-outlined" style="font-size: 0.875rem;">done</span>
-                                    <span>Boarded (07:54 AM)</span>
-                                </span>
-                            </td>
-                            <td>
-                                <div style="display: flex; flex-direction: column;">
-                                    <span style="font-weight: 600; font-size: 0.8125rem;">@(s.EmergencyContactPhone ?? "Parent Contact")</span>
-                                </div>
-                            </td>
-                            <td>
-                                <button class="clay-btn clay-btn-surface clay-btn-sm" type="button" @onclick="() => OpenIssueModalFor(s)">
-                                    <span class="material-symbols-outlined" style="font-size: 0.875rem;">credit_card</span>
-                                    <span>Reissue</span>
-                                </button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+    @if (_activeView == "idcards")
+    {
+        <div class="clay-card" style="padding: 1.5rem; background: #ffffff;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
+                <div>
+                    <h2 style="font-size:1.125rem; font-weight:800; margin:0;">Student Transit ID Cards (Code 128)</h2>
+                    <p style="font-size:0.8125rem; color:var(--color-on-surface-variant); margin:2px 0 0 0;">Unique opaque tokens encoded in 1D horizontal-line Code 128 barcodes.</p>
+                </div>
+                <button class="clay-btn clay-btn-surface clay-btn-sm" type="button" @onclick="RefreshIdCards">Refresh</button>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:1rem;">
+                @foreach (var card in FilteredIdCards)
+                {
+                    <StudentIdCard Card="card" OnRotateClicked="RotateToken" />
+                }
+            </div>
         </div>
-    </div>
+    }
+    else if (_activeView == "audit")
+    {
+        <div class="clay-card" style="padding: 1.5rem; background: #ffffff;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
+                <h2 style="font-size:1.125rem; font-weight:800; margin:0;">Boarding Attendance Audit Log</h2>
+                <button class="clay-btn clay-btn-surface clay-btn-sm" type="button" @onclick="RefreshAuditLogs">Refresh</button>
+            </div>
+            <div class="clay-table-container">
+                <table class="clay-table">
+                    <thead>
+                        <tr><th>Student</th><th>Bus / Driver</th><th>Event &amp; Method</th><th>Local Time</th><th>GPS</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in _auditLogs)
+                        {
+                            <tr>
+                                <td><strong>@log.StudentName</strong> (@log.AdmissionNumber)</td>
+                                <td>@log.BusNumber &bull; @log.DriverName</td>
+                                <td><span class="clay-badge clay-badge-secondary">@log.EventType &bull; @log.VerificationMethod</span></td>
+                                <td>@log.ScannedAtUtc.ToLocalTime().ToString("dd MMM hh:mm:ss tt")</td>
+                                <td>@(log.Latitude.HasValue && log.Longitude.HasValue ? $"{log.Latitude:F5}, {log.Longitude:F5}" : "-")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Student Roster Table -->
+        <div class="clay-card" style="padding: 1.5rem; background: #ffffff;">
+            <div class="clay-table-container">
+                <table class="clay-table">
+                    <thead>
+                        <tr>
+                            <th>Student Name & ID</th>
+                            <th>Class / Division</th>
+                            <th>Assigned Bus & Seat</th>
+                            <th>RFID Badge Serial</th>
+                            <th>Morning Status</th>
+                            <th>Emergency Contact</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in _filteredStudents)
+                        {
+                            <tr>
+                                <td>
+                                    <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                        <div style="width: 2.25rem; height: 2.25rem; border-radius: 9999px; background: var(--color-surface-container); color: var(--color-primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.8125rem;">
+                                            @s.FirstName[0]@s.LastName[0]
+                                        </div>
+                                        <div style="display: flex; flex-direction: column;">
+                                            <span style="font-weight: 700; color: var(--color-on-surface);">@s.FirstName @s.LastName</span>
+                                            <span style="font-size: 0.6875rem; color: var(--color-on-surface-variant);">@s.AdmissionNumber</span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span style="font-weight: 600;">@s.ClassName</span>
+                                </td>
+                                <td>
+                                    <div style="display: flex; flex-direction: column;">
+                                        <span style="font-weight: 700; color: var(--color-primary);">@(s.AssignedCardUid ?? "Bus 01")</span>
+                                        <span style="font-size: 0.6875rem; color: var(--color-on-surface-variant);">Seat: @(s.SeatNumber ?? "Unassigned")</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="clay-badge clay-badge-neutral">
+                                        <span class="material-symbols-outlined" style="font-size: 0.875rem;">badge</span>
+                                        <span>Code 128 Active</span>
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="clay-badge clay-badge-secondary">
+                                        <span class="material-symbols-outlined" style="font-size: 0.875rem;">done</span>
+                                        <span>@(s.IsActive ? "Active" : "Inactive")</span>
+                                    </span>
+                                </td>
+                                <td>
+                                    <div style="display: flex; flex-direction: column;">
+                                        <span style="font-weight: 600; font-size: 0.8125rem;">@(s.EmergencyContactPhone ?? "Parent Contact")</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <button class="clay-btn clay-btn-surface clay-btn-sm" type="button" @onclick='() => SwitchView("idcards")'>
+                                        <span class="material-symbols-outlined" style="font-size: 0.875rem;">badge</span>
+                                        <span>ID Card</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
 </div>
 
 @if (_showIssuePassModal)
@@ -254,6 +309,9 @@
 @code {
     private List<StudentDto> _allStudents = new();
     private List<StudentDto> _filteredStudents = new();
+    private List<StudentIdCardDto> _idCards = new();
+    private List<BoardingAttendanceAuditDto> _auditLogs = new();
+    private string _activeView = "roster";
     private string _searchTerm = string.Empty;
     private string _selectedGrade = "all";
     private string _selectedBusFilter = "all";
@@ -261,11 +319,48 @@
     private StudentDto? _selectedStudentForPass;
     private string _tempPassSerial = string.Empty;
 
+    private IEnumerable<StudentIdCardDto> FilteredIdCards
+    {
+        get
+        {
+            var q = _idCards.AsEnumerable();
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+            {
+                var s = _searchTerm.Trim();
+                q = q.Where(c => c.StudentName.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                                 c.AdmissionNumber.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                                 c.ParentName.Contains(s, StringComparison.OrdinalIgnoreCase));
+            }
+            return q;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _allStudents = await ApiClient.GetStudentsAsync(AuthState.CurrentSession.SchoolId);
         _filteredStudents = _allStudents;
         _selectedStudentForPass = _allStudents.FirstOrDefault();
+        _idCards = await ApiClient.GetStudentIdCardsAsync();
+    }
+
+    private async Task SwitchView(string view)
+    {
+        _activeView = view;
+        if (view == "idcards") await RefreshIdCards();
+        else if (view == "audit") await RefreshAuditLogs();
+    }
+
+    private async Task RefreshIdCards() => _idCards = await ApiClient.GetStudentIdCardsAsync();
+    private async Task RefreshAuditLogs() => _auditLogs = await ApiClient.GetBoardingAuditLogsAsync(50);
+
+    private async Task RotateToken(StudentIdCardDto card)
+    {
+        var updated = await ApiClient.RotateStudentBarcodeAsync(card.CardPreviewKey);
+        if (updated != null)
+        {
+            var idx = _idCards.FindIndex(c => c.CardPreviewKey == card.CardPreviewKey);
+            if (idx >= 0) _idCards[idx] = updated;
+        }
     }
 
     private void ApplyFilter()

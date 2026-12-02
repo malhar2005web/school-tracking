@@ -2,7 +2,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SchoolTrack.Api.Extensions;
 using SchoolTrack.Application.Features.Parents;
+using SchoolTrack.Application.Features.Students;
+using SchoolTrack.Domain.Interfaces;
 using SchoolTrack.Shared.Constants;
+using SchoolTrack.Shared.DTOs.Boarding;
 using SchoolTrack.Shared.DTOs.Parents;
 using SchoolTrack.Shared.Models;
 
@@ -10,24 +13,37 @@ namespace SchoolTrack.Api.Controllers;
 
 [ApiController]
 [Route(ApiRoutes.Parents.Base)]
-[Authorize(Policy = AuthorizationExtensions.RequireSchoolAdmin)]
+[Authorize]
 public sealed class ParentsController : ControllerBase
 {
     private readonly CreateParentCommandHandler _createParentHandler;
     private readonly LinkStudentCommandHandler _linkStudentHandler;
     private readonly GetParentsQueryHandler _getParentsHandler;
+    private readonly GetParentNotificationsQueryHandler _getNotificationsHandler;
+    private readonly MarkParentNotificationReadCommandHandler _markReadHandler;
+    private readonly GetParentChildrenIdCardsQueryHandler _getChildrenIdCardsHandler;
+    private readonly ICurrentUser _currentUser;
 
     public ParentsController(
         CreateParentCommandHandler createParentHandler,
         LinkStudentCommandHandler linkStudentHandler,
-        GetParentsQueryHandler getParentsHandler)
+        GetParentsQueryHandler getParentsHandler,
+        GetParentNotificationsQueryHandler getNotificationsHandler,
+        MarkParentNotificationReadCommandHandler markReadHandler,
+        GetParentChildrenIdCardsQueryHandler getChildrenIdCardsHandler,
+        ICurrentUser currentUser)
     {
         _createParentHandler = createParentHandler;
         _linkStudentHandler = linkStudentHandler;
         _getParentsHandler = getParentsHandler;
+        _getNotificationsHandler = getNotificationsHandler;
+        _markReadHandler = markReadHandler;
+        _getChildrenIdCardsHandler = getChildrenIdCardsHandler;
+        _currentUser = currentUser;
     }
 
     [HttpPost]
+    [Authorize(Policy = AuthorizationExtensions.RequireSchoolAdmin)]
     [ProducesResponseType(typeof(ApiResponse<ParentDto>), StatusCodes.Status201Created)]
     public async Task<ActionResult<ApiResponse<ParentDto>>> CreateParent(
         [FromBody] CreateParentRequest request,
@@ -51,6 +67,7 @@ public sealed class ParentsController : ControllerBase
     }
 
     [HttpPost(ApiRoutes.Parents.LinkStudent)]
+    [Authorize(Policy = AuthorizationExtensions.RequireSchoolAdmin)]
     [ProducesResponseType(typeof(ApiResponse<string>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<string>>> LinkStudent(
         [FromRoute] Guid id,
@@ -69,11 +86,54 @@ public sealed class ParentsController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy = AuthorizationExtensions.RequireSchoolAdmin)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<ParentDto>>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<ParentDto>>>> GetParents(CancellationToken cancellationToken)
     {
         var result = await _getParentsHandler.HandleAsync(new GetParentsQuery(), cancellationToken);
         return Ok(ApiResponse<IReadOnlyList<ParentDto>>.Ok(result, "Parents retrieved.", HttpContext.TraceIdentifier));
+    }
+
+    [HttpGet(ApiRoutes.Parents.Notifications)]
+    [Authorize(Policy = AuthorizationExtensions.RequireParent)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<ParentNotificationItemDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<ParentNotificationItemDto>>>> GetMyNotifications(
+        [FromQuery] int take = 50,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_currentUser.UserId.HasValue)
+            return Unauthorized(ApiResponse<IReadOnlyList<ParentNotificationItemDto>>.Fail("Parent user context required.", HttpContext.TraceIdentifier));
+
+        var result = await _getNotificationsHandler.HandleAsync(new GetParentNotificationsQuery(_currentUser.UserId.Value, take), cancellationToken);
+        return Ok(ApiResponse<IReadOnlyList<ParentNotificationItemDto>>.Ok(result, "Parent notifications retrieved.", HttpContext.TraceIdentifier));
+    }
+
+    [HttpPost(ApiRoutes.Parents.MarkNotificationRead)]
+    [Authorize(Policy = AuthorizationExtensions.RequireParent)]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<bool>>> MarkNotificationRead(
+        [FromRoute] Guid notificationId,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.UserId.HasValue)
+            return Unauthorized(ApiResponse<bool>.Fail("Parent user context required.", HttpContext.TraceIdentifier));
+
+        var updated = await _markReadHandler.HandleAsync(new MarkParentNotificationReadCommand(_currentUser.UserId.Value, notificationId), cancellationToken);
+        return Ok(ApiResponse<bool>.Ok(updated, updated ? "Notification marked read." : "Notification not found.", HttpContext.TraceIdentifier));
+    }
+
+    [HttpGet(ApiRoutes.Parents.ChildrenIdCards)]
+    [Authorize(Policy = AuthorizationExtensions.RequireParent)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<StudentIdCardDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<StudentIdCardDto>>>> GetMyChildrenIdCards(CancellationToken cancellationToken)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.SchoolId.HasValue)
+            return Unauthorized(ApiResponse<IReadOnlyList<StudentIdCardDto>>.Fail("Parent context required.", HttpContext.TraceIdentifier));
+
+        var result = await _getChildrenIdCardsHandler.HandleAsync(
+            new GetParentChildrenIdCardsQuery(_currentUser.SchoolId.Value, _currentUser.UserId.Value),
+            cancellationToken);
+        return Ok(ApiResponse<IReadOnlyList<StudentIdCardDto>>.Ok(result, "Children ID cards retrieved.", HttpContext.TraceIdentifier));
     }
 }
 

@@ -28,11 +28,19 @@ public sealed class LoginCommandHandler
 
     public async Task<AuthResponse> HandleAsync(LoginCommand command, CancellationToken cancellationToken = default)
     {
-        var normalizedEmail = command.Email.Trim().ToLowerInvariant();
+        var identifier = command.Email.Trim();
+        var normalizedEmail = identifier.ToLowerInvariant();
+        var digitsOnly = new string(identifier.Where(char.IsDigit).ToArray());
+        var lastTenDigits = digitsOnly.Length > 10 ? digitsOnly.Substring(digitsOnly.Length - 10) : digitsOnly;
 
         var user = await _context.Users
             .Include(u => u.School)
-            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
+            .FirstOrDefaultAsync(u =>
+                u.Email.ToLower() == normalizedEmail ||
+                (!string.IsNullOrEmpty(u.PhoneNumber) &&
+                 (u.PhoneNumber == identifier ||
+                  (lastTenDigits.Length >= 10 && u.PhoneNumber.Replace("+", "").Replace(" ", "").Replace("-", "").EndsWith(lastTenDigits)))),
+                cancellationToken);
 
         if (user == null || !user.IsActive)
         {

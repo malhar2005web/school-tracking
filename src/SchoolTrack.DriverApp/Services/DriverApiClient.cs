@@ -1,8 +1,11 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using SchoolTrack.DriverApp.Models;
+using SchoolTrack.Shared.Configuration;
 using SchoolTrack.Shared.DTOs.Auth;
+using SchoolTrack.Shared.DTOs.Boarding;
 using SchoolTrack.Shared.DTOs.Devices;
 using SchoolTrack.Shared.DTOs.Trips;
 using SchoolTrack.Shared.Models;
@@ -13,12 +16,14 @@ public class DriverApiClient : IDriverApiClient
 {
     private readonly HttpClient _http;
     private readonly DriverAuthState _authState;
+    private readonly BackendEndpointState _endpoint;
     private readonly ILogger<DriverApiClient> _logger;
 
-    public DriverApiClient(HttpClient http, DriverAuthState authState, ILogger<DriverApiClient> logger)
+    public DriverApiClient(HttpClient http, DriverAuthState authState, ILogger<DriverApiClient> logger, BackendEndpointState? endpoint = null)
     {
         _http = http;
         _authState = authState;
+        _endpoint = endpoint ?? new BackendEndpointState("http://localhost:5101/");
         _logger = logger;
     }
 
@@ -56,6 +61,187 @@ public class DriverApiClient : IDriverApiClient
             AccessToken: "demo-driver-jwt-token-robert",
             ShiftStatus: "InTransit"
         );
+    }
+
+    public async Task<DriverSession?> LoginWithEmailAsync(string email, string password)
+    {
+        try
+        {
+            var res = await _http.PostAsJsonAsync(_endpoint.BuildUri("/api/v1/auth/login"), new LoginRequest(email, password));
+            if (!res.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Driver login failed with HTTP {StatusCode}", (int)res.StatusCode);
+                return null;
+            }
+
+            var body = await res.Content.ReadFromJsonAsync<ApiResponse<AuthResponse>>();
+            if (body?.Data == null)
+                return null;
+
+            var auth = body.Data;
+            var schoolId = auth.User.SchoolId ?? Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+            // Load live driver roster to obtain bus/route assignment details
+            var busNumber = "Bus 01";
+            var routeName = "Morning Pickup Route";
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, _endpoint.BuildUri("/api/v1/boarding/driver-roster"));
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+                req.Headers.Add("X-School-Id", schoolId.ToString());
+                var rosterRes = await _http.SendAsync(req);
+                if (rosterRes.IsSuccessStatusCode)
+                {
+                    var rosterBody = await rosterRes.Content.ReadFromJsonAsync<ApiResponse<DriverBusRosterDto>>();
+                    if (rosterBody?.Data != null)
+                    {
+                        busNumber = rosterBody.Data.BusNumber;
+                        routeName = rosterBody.Data.RouteName;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not fetch initial driver roster after login.");
+            }
+
+            var session = new DriverSession(
+                DriverId: auth.User.Id,
+                SchoolId: schoolId,
+                FullName: auth.User.FullName,
+                LicenseNumber: email,
+                PhoneNumber: auth.User.PhoneNumber ?? string.Empty,
+                AvatarUrl: string.Empty,
+                BusId: Guid.Empty,
+                BusNumber: busNumber,
+                RouteId: Guid.Empty,
+                RouteName: routeName,
+                AccessToken: auth.AccessToken,
+                ShiftStatus: "InTransit");
+
+            _authState.SetSession(session);
+            return session;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error during Driver LoginWithEmailAsync.");
+            return null;
+        }
+    }
+
+    public async Task<DriverBusRosterDto?> GetLiveBusRosterAsync()
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetAsync(_endpoint.BuildUri("/api/v1/boarding/driver-roster"));
+            if (!res.IsSuccessStatusCode)
+                return null;
+
+            var body = await res.Content.ReadFromJsonAsync<ApiResponse<DriverBusRosterDto>>();
+            return body?.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "GetLiveBusRosterAsync failed.");
+            return null;
+        }
+    }
+
+    public async Task<BarcodeScanResponseDto?> ScanStudentBarcodeAsync(BarcodeScanRequest request)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsJsonAsync(_endpoint.BuildUri("/api/v1/boarding/scan-barcode"), request);
+            if (res.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                return new BarcodeScanResponseDto(
+                    false,
+                    "RATE_LIMITED",
+                    "Too many scan attempts. Please wait a few seconds before scanning again.",
+                    null, null, null, null, null,
+                    _authState.CurrentSession?.BusNumber,
+                    null,
+                    DateTimeOffset.UtcNow,
+                    request.Latitude,
+                    request.Longitude,
+                    request.DeviceId,
+                    false,
+                    null);
+            }
+
+            var body = await res.Content.ReadFromJsonAsync<ApiResponse<BarcodeScanResponseDto>>();
+            if (body?.Data != null)
+                return body.Data;
+
+            return new BarcodeScanResponseDto(
+                false,
+                $"HTTP_{(int)res.StatusCode}",
+                body?.Message ?? $"Server returned HTTP {(int)res.StatusCode}.",
+                null, null, null, null, null,
+                _authState.CurrentSession?.BusNumber,
+                null,
+                DateTimeOffset.UtcNow,
+                request.Latitude,
+                request.Longitude,
+                request.DeviceId,
+                false,
+                null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _logger.LogWarning(ex, "Network unreachable during ScanStudentBarcodeAsync; flagging offline.");
+            return new BarcodeScanResponseDto(
+                false,
+                "NETWORK_OFFLINE",
+                "Network unavailable. Saved locally as Pending Verification.",
+                null, null, null, null, null,
+                _authState.CurrentSession?.BusNumber,
+                "PENDING_VERIFICATION",
+                DateTimeOffset.UtcNow,
+                request.Latitude,
+                request.Longitude,
+                request.DeviceId,
+                false,
+                null);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected error in ScanStudentBarcodeAsync.");
+            return new BarcodeScanResponseDto(
+                false,
+                "SCAN_ERROR",
+                ex.Message,
+                null, null, null, null, null,
+                _authState.CurrentSession?.BusNumber,
+                null,
+                DateTimeOffset.UtcNow,
+                request.Latitude,
+                request.Longitude,
+                request.DeviceId,
+                false,
+                null);
+        }
+    }
+
+    public async Task<List<BarcodeScanResponseDto>> SyncOfflineBarcodeScansAsync(OfflineBarcodeSyncRequest request)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsJsonAsync(_endpoint.BuildUri("/api/v1/boarding/sync-offline"), request);
+            if (!res.IsSuccessStatusCode)
+                return new List<BarcodeScanResponseDto>();
+
+            var body = await res.Content.ReadFromJsonAsync<ApiResponse<List<BarcodeScanResponseDto>>>();
+            return body?.Data ?? new List<BarcodeScanResponseDto>();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "SyncOfflineBarcodeScansAsync failed.");
+            return new List<BarcodeScanResponseDto>();
+        }
     }
 
     public async Task<DriverActiveRouteModel?> GetActiveRouteAsync(Guid busId, string shift = "Morning")

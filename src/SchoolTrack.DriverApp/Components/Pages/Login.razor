@@ -1,9 +1,12 @@
 @page "/login"
 @layout MainLayout
+@using SchoolTrack.Shared.Configuration
 @inject IDriverApiClient DriverApi
 @inject DriverAuthState AuthState
 @inject NavigationManager Navigation
 @inject IDriverNotificationService NotificationService
+@inject BackendEndpointState EndpointState
+@inject DriverTrackingHubService TrackingHub
 
 <div style="min-height:100vh; background:#fbf8ff; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:1.5rem;">
     <div class="clay-card" style="width:100%; max-width:26rem; padding:2rem 1.5rem; border-radius:1.5rem; background:#ffffff; box-shadow:0 16px 36px rgba(24,25,48,0.08); text-align:center;">
@@ -74,24 +77,64 @@
             </button>
         </form>
 
-        <div style="margin-top:1.5rem; padding-top:1.25rem; border-top:1px dashed #cac4d4;">
-            <p style="font-size:0.775rem; color:#484552; margin-bottom:0.75rem; font-weight:600;">
-                Quick Demo Access (Pre-assigned Bus #14):
-            </p>
-            <button @onclick="DemoLogin"
-                    style="width:100%; background:#e7deff; color:#310b87; border:1px solid #ccbeff; padding:0.75rem; border-radius:0.875rem; font-size:0.85rem; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:0.5rem;">
-                <span class="material-symbols-outlined" style="font-size:18px;">account_circle</span>
-                <span>Continue as Robert Jenkins (Bus #14)</span>
+        <div style="margin-top:1.5rem; padding-top:1.25rem; border-top:1px dashed #cac4d4; display:flex; flex-direction:column; gap:0.5rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <p style="font-size:0.775rem; color:#484552; margin:0; font-weight:700;">
+                    Quick Demo Driver Access:
+                </p>
+                <button type="button" style="border:none; background:none; color:#0c6b55; font-size:11px; font-weight:800; cursor:pointer;" @onclick="() => _showServerUrl = !_showServerUrl">API URL</button>
+            </div>
+            @if (_showServerUrl)
+            {
+                <div style="display:flex; gap:0.4rem;">
+                    <input type="text" @bind="_serverUrl" style="flex:1; padding:0.4rem; border-radius:0.5rem; border:1px solid #cbd5e1; font-size:11px;" />
+                    <button type="button" @onclick="SaveServerUrl" style="border:none; border-radius:0.5rem; background:#0c6b55; color:#fff; padding:0 0.6rem; font-size:11px; font-weight:800;">Save</button>
+                </div>
+            }
+            <button type="button" @onclick='() => QuickDriverLoginAsync("driver1@schooltrack.in", "Password#2026!")'
+                    style="width:100%; background:#a1f3d7; color:#064e3b; border:1px solid #6ee7b7; padding:0.7rem; border-radius:0.875rem; font-size:0.82rem; font-weight:800; cursor:pointer;">
+                Bus 01 — Ramesh Pawar (4 Students)
+            </button>
+            <button type="button" @onclick='() => QuickDriverLoginAsync("driver2@schooltrack.in", "Password#2026!")'
+                    style="width:100%; background:#d1fae5; color:#065f46; border:1px solid #6ee7b7; padding:0.7rem; border-radius:0.875rem; font-size:0.82rem; font-weight:800; cursor:pointer;">
+                Bus 02 — Vikram Deshmukh (1 Student)
+            </button>
+            <button type="button" @onclick="DemoLogin"
+                    style="width:100%; background:#e7deff; color:#310b87; border:1px solid #ccbeff; padding:0.65rem; border-radius:0.875rem; font-size:0.8rem; font-weight:800; cursor:pointer;">
+                Offline Demo: Robert Jenkins (Bus #14)
             </button>
         </div>
     </div>
 </div>
 
 @code {
-    private string LicenseNumber { get; set; } = "CDL-90824-A";
-    private string Pin { get; set; } = "1234";
+    private string LicenseNumber { get; set; } = "driver1@schooltrack.in";
+    private string Pin { get; set; } = "Password#2026!";
     private bool IsLoading { get; set; }
     private string? ErrorMessage { get; set; }
+    private bool _showServerUrl;
+    private string _serverUrl = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        _serverUrl = EndpointState.BaseUrl;
+    }
+
+    private void SaveServerUrl()
+    {
+        if (!string.IsNullOrWhiteSpace(_serverUrl))
+        {
+            EndpointState.SetBaseUrl(_serverUrl);
+            _serverUrl = EndpointState.BaseUrl;
+        }
+    }
+
+    private async Task QuickDriverLoginAsync(string email, string password)
+    {
+        LicenseNumber = email;
+        Pin = password;
+        await HandleLogin();
+    }
 
     private async Task HandleLogin()
     {
@@ -100,16 +143,30 @@
 
         try
         {
+            SaveServerUrl();
+
+            if (LicenseNumber.Contains('@'))
+            {
+                var realSession = await DriverApi.LoginWithEmailAsync(LicenseNumber.Trim(), Pin);
+                if (realSession != null)
+                {
+                    try { await TrackingHub.StartAsync(EndpointState.HubUrl); } catch { }
+                    NotificationService.ShowToast("Welcome, Driver", $"In-cab terminal linked to {realSession.BusNumber}.", "Success");
+                    Navigation.NavigateTo("/roster");
+                    return;
+                }
+            }
+
             var session = await DriverApi.LoginAsync(LicenseNumber, Pin);
             if (session != null)
             {
                 AuthState.SetSession(session);
                 NotificationService.ShowToast("Welcome, Driver", $"In-cab terminal linked to {session.BusNumber}.", "Success");
-                Navigation.NavigateTo("/");
+                Navigation.NavigateTo("/roster");
             }
             else
             {
-                ErrorMessage = "Invalid CDL number or security PIN. Please contact School Dispatch.";
+                ErrorMessage = "Invalid driver email/CDL or password.";
             }
         }
         catch (Exception ex)
@@ -126,7 +183,7 @@
     {
         AuthState.InitializeDefaultDemoSession();
         NotificationService.ShowToast("Driver Terminal Active", "Logged in as Robert Jenkins • Bus #14.", "Success");
-        Navigation.NavigateTo("/");
+        Navigation.NavigateTo("/roster");
     }
 }
 

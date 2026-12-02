@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using SchoolTrack.Admin.Models;
 using SchoolTrack.Shared.DTOs.Auth;
+using SchoolTrack.Shared.DTOs.Boarding;
 using SchoolTrack.Shared.DTOs.Drivers;
 using SchoolTrack.Shared.DTOs.Fleet;
 using SchoolTrack.Shared.DTOs.Routes;
@@ -514,5 +515,57 @@ public class ApiClient : IApiClient
     {
         _logger.LogInformation("Issued temp RFID card {Serial} for student {StudentId} at school {SchoolId}", cardSerialNumber, studentId, schoolId);
         return await Task.FromResult(true);
+    }
+
+    public async Task<List<StudentIdCardDto>> GetStudentIdCardsAsync()
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetFromJsonAsync<ApiResponse<List<StudentIdCardDto>>>("/api/v1/students/id-cards");
+            if (res?.Data != null) return res.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "API GetStudentIdCards failed.");
+        }
+
+        return new List<StudentIdCardDto>();
+    }
+
+    public async Task<StudentIdCardDto?> RotateStudentBarcodeAsync(Guid studentId)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsync($"/api/v1/students/{studentId}/rotate-barcode", null);
+            if (res.IsSuccessStatusCode)
+            {
+                var body = await res.Content.ReadFromJsonAsync<ApiResponse<StudentIdCardDto>>();
+                return body?.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "API RotateStudentBarcode failed.");
+        }
+
+        return null;
+    }
+
+    public async Task<List<BoardingAttendanceAuditDto>> GetBoardingAuditLogsAsync(int take = 50)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetFromJsonAsync<ApiResponse<List<BoardingAttendanceAuditDto>>>($"/api/v1/boarding/audit-logs?take={take}");
+            if (res?.Data != null) return res.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "API GetBoardingAuditLogs failed.");
+        }
+
+        return new List<BoardingAttendanceAuditDto>();
     }
 }

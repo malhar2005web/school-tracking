@@ -1,5 +1,6 @@
 using SchoolTrack.Admin.Models;
 using SchoolTrack.Shared.DTOs.Auth;
+using SchoolTrack.Shared.DTOs.Boarding;
 using SchoolTrack.Shared.DTOs.Drivers;
 using SchoolTrack.Shared.DTOs.Fleet;
 using SchoolTrack.Shared.DTOs.Routes;
@@ -26,4 +27,7 @@ public interface IApiClient
     Task<List<TripDto>> GetTripsAsync(Guid schoolId, DateTime? date = null);
     Task<TripDto?> UpdateTripStatusAsync(Guid schoolId, Guid tripId, string newStatus);
     Task<bool> IssueTempRfidCardAsync(Guid schoolId, Guid studentId, string cardSerialNumber);
+    Task<List<StudentIdCardDto>> GetStudentIdCardsAsync();
+    Task<StudentIdCardDto?> RotateStudentBarcodeAsync(Guid studentId);
+    Task<List<BoardingAttendanceAuditDto>> GetBoardingAuditLogsAsync(int take = 50);
 }

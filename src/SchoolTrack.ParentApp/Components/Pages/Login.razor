@@ -1,6 +1,8 @@
 @page "/"
 @page "/login"
 @layout Layout.LoginLayout
+@using SchoolTrack.Shared.Configuration
+@using SchoolTrack.Shared.DTOs.Auth
 @inject NavigationManager Navigation
 @inject ParentAuthState ParentAuth
 @inject IParentApiClient ParentApi
@@ -8,6 +10,9 @@
 @inject IDriverApiClient DriverApi
 @inject AdminAuthStateProvider AdminAuth
 @inject IApiClient AdminApi
+@inject BackendEndpointState EndpointState
+@inject DriverTrackingHubService DriverHub
+@inject ParentTrackingHubService ParentHub
 
 <div style="min-height:100vh; background:linear-gradient(180deg, #fbf8ff 0%, #f0edff 100%); padding:1.25rem 1rem 3rem 1rem; display:flex; flex-direction:column; max-width:460px; margin:0 auto; user-select:none; box-sizing:border-box;">
     
@@ -77,7 +82,7 @@
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
                 <div>
                     <h2 style="font-size:17px; font-weight:800; color:#181930; margin:0;">Parent Guardian Portal</h2>
-                    <p style="font-size:12px; color:#484552; margin:0;">Track child, live stops & RFID taps</p>
+                    <p style="font-size:12px; color:#484552; margin:0;">Live bus alerts, child ID cards & boarding</p>
                 </div>
                 <div style="width:2.25rem; height:2.25rem; border-radius:50%; background:#e7deff; color:#644bba; display:flex; align-items:center; justify-content:center;">
                     <span class="material-symbols-outlined" style="font-size:18px;">badge</span>
@@ -85,7 +90,7 @@
             </div>
 
             <div style="margin-bottom:0.875rem;">
-                <label style="display:block; font-size:11px; font-weight:700; color:#484552; margin-bottom:0.35rem; margin-left:0.25rem;">Mobile Phone Number</label>
+                <label style="display:block; font-size:11px; font-weight:700; color:#484552; margin-bottom:0.35rem; margin-left:0.25rem;">Parent Email or Phone Number</label>
                 <div class="clay-inset" style="display:flex; align-items:center; height:3rem; padding:0 0.75rem;">
                     <!-- Clickable Country Code Pill (Tap to Select / Scroll to India) -->
                     <button type="button"
@@ -96,15 +101,15 @@
                         <span style="font-size:13px; font-weight:700; color:#181930;">@_selectedCountry.DialCode</span>
                         <span class="material-symbols-outlined" style="font-size:16px; color:#797584; margin-left:-2px;">arrow_drop_down</span>
                     </button>
-                    <input style="width:100%; background:transparent; border:none; outline:none; font-size:14px; font-weight:600; color:#181930;" type="tel" @bind="_parentPhone" placeholder="@_phonePlaceholder" />
+                    <input style="width:100%; background:transparent; border:none; outline:none; font-size:14px; font-weight:600; color:#181930;" type="text" @bind="_parentPhone" placeholder="rajesh.sharma@family.schooltrack.in or 9822011101" />
                 </div>
             </div>
 
             <div style="margin-bottom:0.875rem;">
-                <label style="display:block; font-size:11px; font-weight:700; color:#484552; margin-bottom:0.35rem; margin-left:0.25rem;">4-Digit Safety OTP</label>
+                <label style="display:block; font-size:11px; font-weight:700; color:#484552; margin-bottom:0.35rem; margin-left:0.25rem;">Password / PIN</label>
                 <div class="clay-inset" style="display:flex; align-items:center; height:3rem; padding:0 0.75rem;">
                     <span class="material-symbols-outlined" style="font-size:18px; color:#644bba; margin-right:0.5rem;">pin</span>
-                    <input style="width:100%; background:transparent; border:none; outline:none; font-size:16px; font-weight:700; letter-spacing:0.2em; color:#181930;" type="text" maxlength="4" @bind="_parentOtp" placeholder="8421" />
+                    <input style="width:100%; background:transparent; border:none; outline:none; font-size:14px; font-weight:700; color:#181930;" type="password" @bind="_parentOtp" placeholder="Password#2026!" />
                 </div>
             </div>
         }
@@ -114,7 +119,7 @@
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
                 <div>
                     <h2 style="font-size:17px; font-weight:800; color:#181930; margin:0;">Driver In-Cab Console</h2>
-                    <p style="font-size:12px; color:#484552; margin:0;">Active route, passenger roster & SOS</p>
+                    <p style="font-size:12px; color:#484552; margin:0;">Barcode ID scanner, live route & SOS</p>
                 </div>
                 <div style="width:2.25rem; height:2.25rem; border-radius:50%; background:#a1f3d7; color:#0c6b55; display:flex; align-items:center; justify-content:center;">
                     <span class="material-symbols-outlined" style="font-size:18px;">airline_seat_recline_normal</span>
@@ -122,18 +127,18 @@
             </div>
 
             <div style="margin-bottom:0.875rem;">
-                <label style="display:block; font-size:11px; font-weight:700; color:#484552; margin-bottom:0.35rem; margin-left:0.25rem;">Driver License / Assigned Bus</label>
+                <label style="display:block; font-size:11px; font-weight:700; color:#484552; margin-bottom:0.35rem; margin-left:0.25rem;">Driver Email / Bus ID</label>
                 <div class="clay-inset" style="display:flex; align-items:center; height:3rem; padding:0 0.75rem;">
                     <span class="material-symbols-outlined" style="font-size:18px; color:#0c6b55; margin-right:0.5rem;">directions_bus</span>
-                    <input style="width:100%; background:transparent; border:none; outline:none; font-size:14px; font-weight:600; color:#181930;" type="text" @bind="_driverId" placeholder="Bus #14 (Robert Jenkins)" />
+                    <input style="width:100%; background:transparent; border:none; outline:none; font-size:14px; font-weight:600; color:#181930;" type="text" @bind="_driverId" placeholder="driver1@schooltrack.in" />
                 </div>
             </div>
 
             <div style="margin-bottom:0.875rem;">
-                <label style="display:block; font-size:11px; font-weight:700; color:#484552; margin-bottom:0.35rem; margin-left:0.25rem;">Security PIN</label>
+                <label style="display:block; font-size:11px; font-weight:700; color:#484552; margin-bottom:0.35rem; margin-left:0.25rem;">Password</label>
                 <div class="clay-inset" style="display:flex; align-items:center; height:3rem; padding:0 0.75rem;">
                     <span class="material-symbols-outlined" style="font-size:18px; color:#0c6b55; margin-right:0.5rem;">lock</span>
-                    <input style="width:100%; background:transparent; border:none; outline:none; font-size:16px; font-weight:700; letter-spacing:0.2em; color:#181930;" type="password" maxlength="6" @bind="_driverPin" placeholder="••••" />
+                    <input style="width:100%; background:transparent; border:none; outline:none; font-size:14px; font-weight:700; color:#181930;" type="password" @bind="_driverPin" placeholder="Password#2026!" />
                 </div>
             </div>
         }
@@ -206,6 +211,13 @@
             </div>
         </div>
 
+        @if (!string.IsNullOrWhiteSpace(_loginError))
+        {
+            <div style="margin-bottom:0.65rem; padding:0.55rem 0.75rem; border-radius:0.75rem; background:#ffdad6; color:#93000a; font-size:11px; font-weight:700;">
+                @_loginError
+            </div>
+        }
+
         <!-- Role Sign-In Button -->
         <button class="clay-btn @GetRoleButtonClass()" style="width:100%; height:3.25rem; font-size:15px; margin-top:0.25rem; @(_selectedRole == "Admin" ? "background:#4338ca; box-shadow:0 6px 16px rgba(67,56,202,0.35);" : "")" @onclick="HandleRoleLogin">
             @if (_isLoading)
@@ -221,51 +233,109 @@
         </button>
     </div>
 
-    <!-- Quick 1-Tap Demo Switcher (Instant Evaluation for Sir/Testers) -->
+    <!-- Quick 1-Tap Demo Switcher (All 3 Demo Families + 2 Bus Drivers + Admin) -->
     <div style="padding:1rem; border-radius:1.5rem; background:#ffffff; box-shadow:0 8px 24px -4px rgba(41,42,66,0.08); margin-bottom:1rem;">
-        <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.75rem;">
-            <span class="material-symbols-outlined" style="color:#644bba; font-size:18px;">rocket_launch</span>
-            <span style="font-size:12px; font-weight:800; color:#181930; text-transform:uppercase; letter-spacing:0.04em;">1-Tap Quick Demo Logins</span>
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+                <span class="material-symbols-outlined" style="color:#644bba; font-size:18px;">rocket_launch</span>
+                <span style="font-size:12px; font-weight:800; color:#181930; text-transform:uppercase; letter-spacing:0.04em;">1-Tap Demo Family & Driver Accounts</span>
+            </div>
+            <button type="button" style="border:none; background:none; color:#644bba; font-size:10px; font-weight:800; cursor:pointer;" @onclick="() => _showServerConfig = !_showServerConfig">
+                API Server
+            </button>
         </div>
+
+        @if (_showServerConfig)
+        {
+            <div style="margin-bottom:0.75rem; padding:0.6rem; border-radius:0.875rem; background:#f5f2ff;">
+                <label style="display:block; font-size:10px; font-weight:800; color:#484552; margin-bottom:0.25rem;">Backend API Base URL</label>
+                <div style="display:flex; gap:0.4rem;">
+                    <input type="text" @bind="_serverUrlInput" style="flex:1; border:1px solid #cbd5e1; border-radius:0.5rem; padding:0.35rem 0.5rem; font-size:11px; font-weight:700;" />
+                    <button type="button" @onclick="ApplyServerUrl" style="border:none; border-radius:0.5rem; background:#644bba; color:#fff; padding:0 0.65rem; font-size:11px; font-weight:800; cursor:pointer;">Save</button>
+                </div>
+            </div>
+        }
         
-        <div style="display:flex; flex-direction:column; gap:0.5rem;">
-            <!-- Demo Parent -->
-            <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.6rem 0.85rem; border-radius:1rem; border:none; cursor:pointer; text-align:left; background:#fbf8ff; width:100%; transition:transform 0.1s;" @onclick='() => DemoLoginAs("Parent")'>
+        <div style="display:flex; flex-direction:column; gap:0.45rem;">
+            <!-- Parent 1 -->
+            <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.55rem 0.85rem; border-radius:1rem; border:none; cursor:pointer; text-align:left; background:#fbf8ff; width:100%;" @onclick='() => QuickLoginAccountAsync("Parent", "rajesh.sharma@family.schooltrack.in", "Password#2026!")'>
                 <div style="display:flex; align-items:center; gap:0.6rem;">
-                    <div style="width:2rem; height:2rem; border-radius:50%; background:#e7deff; color:#644bba; display:flex; align-items:center; justify-content:center;">
-                        <span class="material-symbols-outlined" style="font-size:16px;">family_restroom</span>
+                    <div style="width:1.9rem; height:1.9rem; border-radius:50%; background:#e7deff; color:#644bba; display:flex; align-items:center; justify-content:center;">
+                        <span class="material-symbols-outlined" style="font-size:15px;">family_restroom</span>
                     </div>
                     <div>
-                        <div style="font-size:12px; font-weight:800; color:#181930;">Login as Parent</div>
-                        <div style="font-size:11px; color:#484552;">Sarah Jenkins (Leo • Bus #14)</div>
+                        <div style="font-size:12px; font-weight:800; color:#181930;">Rajesh Sharma (Parent)</div>
+                        <div style="font-size:10px; color:#484552;">Aarav & Ananya • Same Bus (Bus 01)</div>
                     </div>
                 </div>
                 <span class="clay-badge clay-badge-secondary" style="font-size:10px;">ENTER</span>
             </button>
 
-            <!-- Demo Driver -->
-            <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.6rem 0.85rem; border-radius:1rem; border:none; cursor:pointer; text-align:left; background:#fbf8ff; width:100%; transition:transform 0.1s;" @onclick='() => DemoLoginAs("Driver")'>
+            <!-- Parent 2 -->
+            <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.55rem 0.85rem; border-radius:1rem; border:none; cursor:pointer; text-align:left; background:#fbf8ff; width:100%;" @onclick='() => QuickLoginAccountAsync("Parent", "amit.patel@family.schooltrack.in", "Password#2026!")'>
                 <div style="display:flex; align-items:center; gap:0.6rem;">
-                    <div style="width:2rem; height:2rem; border-radius:50%; background:#a1f3d7; color:#0c6b55; display:flex; align-items:center; justify-content:center;">
-                        <span class="material-symbols-outlined" style="font-size:16px;">directions_bus</span>
+                    <div style="width:1.9rem; height:1.9rem; border-radius:50%; background:#e7deff; color:#644bba; display:flex; align-items:center; justify-content:center;">
+                        <span class="material-symbols-outlined" style="font-size:15px;">family_restroom</span>
                     </div>
                     <div>
-                        <div style="font-size:12px; font-weight:800; color:#181930;">Login as Driver</div>
-                        <div style="font-size:11px; color:#484552;">Robert Jenkins (Bus #14 Console)</div>
+                        <div style="font-size:12px; font-weight:800; color:#181930;">Amit Patel (Parent)</div>
+                        <div style="font-size:10px; color:#484552;">Rohan (Bus 01) & Riya (Bus 02)</div>
                     </div>
                 </div>
-                <span class="clay-badge clay-badge-mint" style="font-size:10px;">ENTER</span>
+                <span class="clay-badge clay-badge-secondary" style="font-size:10px;">ENTER</span>
+            </button>
+
+            <!-- Parent 3 -->
+            <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.55rem 0.85rem; border-radius:1rem; border:none; cursor:pointer; text-align:left; background:#fbf8ff; width:100%;" @onclick='() => QuickLoginAccountAsync("Parent", "suresh.kulkarni@family.schooltrack.in", "Password#2026!")'>
+                <div style="display:flex; align-items:center; gap:0.6rem;">
+                    <div style="width:1.9rem; height:1.9rem; border-radius:50%; background:#e7deff; color:#644bba; display:flex; align-items:center; justify-content:center;">
+                        <span class="material-symbols-outlined" style="font-size:15px;">person</span>
+                    </div>
+                    <div>
+                        <div style="font-size:12px; font-weight:800; color:#181930;">Suresh Kulkarni (Parent)</div>
+                        <div style="font-size:10px; color:#484552;">Aditya Kulkarni (Only Child • Bus 01)</div>
+                    </div>
+                </div>
+                <span class="clay-badge clay-badge-secondary" style="font-size:10px;">ENTER</span>
+            </button>
+
+            <!-- Driver 1 (Bus 01) -->
+            <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.55rem 0.85rem; border-radius:1rem; border:none; cursor:pointer; text-align:left; background:#fbf8ff; width:100%;" @onclick='() => QuickLoginAccountAsync("Driver", "driver1@schooltrack.in", "Password#2026!")'>
+                <div style="display:flex; align-items:center; gap:0.6rem;">
+                    <div style="width:1.9rem; height:1.9rem; border-radius:50%; background:#a1f3d7; color:#0c6b55; display:flex; align-items:center; justify-content:center;">
+                        <span class="material-symbols-outlined" style="font-size:15px;">directions_bus</span>
+                    </div>
+                    <div>
+                        <div style="font-size:12px; font-weight:800; color:#181930;">Ramesh Pawar (Driver • Bus 01)</div>
+                        <div style="font-size:10px; color:#484552;">Aarav, Ananya, Rohan, Aditya</div>
+                    </div>
+                </div>
+                <span class="clay-badge clay-badge-mint" style="font-size:10px;">SCAN</span>
+            </button>
+
+            <!-- Driver 2 (Bus 02) -->
+            <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.55rem 0.85rem; border-radius:1rem; border:none; cursor:pointer; text-align:left; background:#fbf8ff; width:100%;" @onclick='() => QuickLoginAccountAsync("Driver", "driver2@schooltrack.in", "Password#2026!")'>
+                <div style="display:flex; align-items:center; gap:0.6rem;">
+                    <div style="width:1.9rem; height:1.9rem; border-radius:50%; background:#a1f3d7; color:#0c6b55; display:flex; align-items:center; justify-content:center;">
+                        <span class="material-symbols-outlined" style="font-size:15px;">directions_bus</span>
+                    </div>
+                    <div>
+                        <div style="font-size:12px; font-weight:800; color:#181930;">Vikram Deshmukh (Driver • Bus 02)</div>
+                        <div style="font-size:10px; color:#484552;">Riya Patel • Scanner Console</div>
+                    </div>
+                </div>
+                <span class="clay-badge clay-badge-mint" style="font-size:10px;">SCAN</span>
             </button>
 
             <!-- Demo Admin -->
-            <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.6rem 0.85rem; border-radius:1rem; border:none; cursor:pointer; text-align:left; background:#fbf8ff; width:100%; transition:transform 0.1s;" @onclick='() => DemoLoginAs("Admin")'>
+            <button type="button" class="clay-card" style="display:flex; align-items:center; justify-content:space-between; padding:0.55rem 0.85rem; border-radius:1rem; border:none; cursor:pointer; text-align:left; background:#fbf8ff; width:100%;" @onclick='() => QuickLoginAccountAsync("Admin", "admin@oakridge.edu", "Admin#2026!")'>
                 <div style="display:flex; align-items:center; gap:0.6rem;">
-                    <div style="width:2rem; height:2rem; border-radius:50%; background:#eeecff; color:#4338ca; display:flex; align-items:center; justify-content:center;">
-                        <span class="material-symbols-outlined" style="font-size:16px;">admin_panel_settings</span>
+                    <div style="width:1.9rem; height:1.9rem; border-radius:50%; background:#eeecff; color:#4338ca; display:flex; align-items:center; justify-content:center;">
+                        <span class="material-symbols-outlined" style="font-size:15px;">admin_panel_settings</span>
                     </div>
                     <div>
-                        <div style="font-size:12px; font-weight:800; color:#181930;">Login as District Admin</div>
-                        <div style="font-size:11px; color:#484552;">Elena Vasquez (Oakridge Academy)</div>
+                        <div style="font-size:12px; font-weight:800; color:#181930;">District Admin (ID Cards & Audit)</div>
+                        <div style="font-size:10px; color:#484552;">admin@oakridge.edu</div>
                     </div>
                 </div>
                 <span class="clay-badge clay-badge-tertiary" style="font-size:10px;">ENTER</span>
@@ -450,19 +520,30 @@
     }
 
     // Parent inputs
-    private string _parentPhone = "98220 12345";
-    private string _parentOtp = "8421";
+    private string _parentPhone = "rajesh.sharma@family.schooltrack.in";
+    private string _parentOtp = "Password#2026!";
 
     // Driver inputs
-    private string _driverId = "Bus #14 (Robert Jenkins)";
-    private string _driverPin = "7714";
+    private string _driverId = "driver1@schooltrack.in";
+    private string _driverPin = "Password#2026!";
 
     // Admin inputs
     private string _adminEmail = "admin@oakridge.edu";
-    private string _adminPassword = "••••••••";
+    private string _adminPassword = "Admin#2026!";
+
+    private string? _loginError;
+    private bool _showServerConfig;
+    private string _serverUrlInput = string.Empty;
 
     protected override void OnInitialized()
     {
+        var savedApiUrl = Preferences.Default.Get("ST_ApiBaseUrl", EndpointState.BaseUrl);
+        if (!string.IsNullOrWhiteSpace(savedApiUrl))
+        {
+            EndpointState.SetBaseUrl(savedApiUrl);
+        }
+        _serverUrlInput = EndpointState.BaseUrl;
+
         // Check persistent local storage for "Remember Me"
         var isRemembered = Preferences.Default.Get("ST_RememberMe", false);
         if (isRemembered)
@@ -472,9 +553,21 @@
         }
     }
 
+    private void ApplyServerUrl()
+    {
+        if (!string.IsNullOrWhiteSpace(_serverUrlInput))
+        {
+            EndpointState.SetBaseUrl(_serverUrlInput);
+            Preferences.Default.Set("ST_ApiBaseUrl", EndpointState.BaseUrl);
+            _serverUrlInput = EndpointState.BaseUrl;
+            _speechMessage = "API URL updated!";
+        }
+    }
+
     private void SetRole(string role)
     {
         _selectedRole = role;
+        _loginError = null;
         if (role == "Parent") _speechMessage = "Welcome, Parent! 🌟";
         else if (role == "Driver") _speechMessage = "Driver Console ready! 🚌";
         else if (role == "Admin") _speechMessage = "Admin Dispatch online! 🏫";
@@ -513,53 +606,131 @@
 
     private async Task HandleRoleLogin()
     {
+        var emailOrPhone = _selectedRole switch
+        {
+            "Driver" => _driverId,
+            "Admin" => _adminEmail,
+            _ => _parentPhone.Contains('@') ? _parentPhone : _parentPhone.Replace(" ", "").Trim()
+        };
+        var password = _selectedRole switch
+        {
+            "Driver" => _driverPin,
+            "Admin" => _adminPassword,
+            _ => _parentOtp
+        };
+
+        await ExecuteRoleLoginAsync(_selectedRole, emailOrPhone, password);
+    }
+
+    private async Task QuickLoginAccountAsync(string role, string emailOrPhone, string password)
+    {
+        _selectedRole = role;
+        if (role == "Parent") { _parentPhone = emailOrPhone; _parentOtp = password; }
+        else if (role == "Driver") { _driverId = emailOrPhone; _driverPin = password; }
+        else if (role == "Admin") { _adminEmail = emailOrPhone; _adminPassword = password; }
+
+        await ExecuteRoleLoginAsync(role, emailOrPhone, password);
+    }
+
+    private async Task ExecuteRoleLoginAsync(string role, string emailOrPhone, string password)
+    {
         _isLoading = true;
+        _loginError = null;
         StateHasChanged();
 
-        await Task.Delay(300); // Gentle UI transition
+        try
+        {
+            ApplyServerUrl();
 
+            if (role == "Driver")
+            {
+                var session = await DriverApi.LoginWithEmailAsync(emailOrPhone, password);
+                if (session == null)
+                {
+                    // Fallback to offline demo driver session if user used legacy PIN/ID
+                    DriverAuth.InitializeDefaultDemoSession();
+                }
+                else
+                {
+                    try { await DriverHub.StartAsync(EndpointState.HubUrl); } catch { }
+                }
+
+                SaveRememberMe(role);
+                Navigation.NavigateTo("/driver/roster");
+                return;
+            }
+
+            if (role == "Admin")
+            {
+                var auth = await AdminApi.LoginAsync(new LoginRequest(emailOrPhone, password));
+                if (auth != null)
+                {
+                    AdminAuth.SetSession(new SchoolTrack.Admin.Models.AuthSession
+                    {
+                        AccessToken = auth.AccessToken,
+                        RefreshToken = auth.RefreshToken,
+                        UserId = auth.User.Id,
+                        FullName = auth.User.FullName,
+                        Email = auth.User.Email,
+                        Role = auth.User.Role,
+                        SchoolId = auth.User.SchoolId ?? Guid.Parse("11111111-1111-1111-1111-111111111111"),
+                        SchoolName = "Springfield Public School"
+                    });
+                }
+
+                SaveRememberMe(role);
+                Navigation.NavigateTo("/admin/dashboard");
+                return;
+            }
+
+            // Parent Login
+            var parentSession = await ParentApi.LoginWithEmailAsync(emailOrPhone, password);
+            if (parentSession != null)
+            {
+                try { await ParentHub.StartAsync(EndpointState.HubUrl); } catch { }
+            }
+
+            SaveRememberMe(role);
+            Navigation.NavigateTo("/parent/dashboard");
+        }
+        catch (Exception ex)
+        {
+            _loginError = $"Login error: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SaveRememberMe(string role)
+    {
         if (_rememberMe)
         {
             Preferences.Default.Set("ST_RememberMe", true);
-            Preferences.Default.Set("ST_SavedRole", _selectedRole);
+            Preferences.Default.Set("ST_SavedRole", role);
         }
         else
         {
             Preferences.Default.Remove("ST_RememberMe");
             Preferences.Default.Remove("ST_SavedRole");
         }
-
-        RedirectToRole(_selectedRole);
-        _isLoading = false;
-    }
-
-    private void DemoLoginAs(string role)
-    {
-        _selectedRole = role;
-        if (_rememberMe)
-        {
-            Preferences.Default.Set("ST_RememberMe", true);
-            Preferences.Default.Set("ST_SavedRole", role);
-        }
-
-        RedirectToRole(role);
     }
 
     private void RedirectToRole(string role)
     {
         if (role == "Driver")
         {
-            DriverAuth.InitializeDefaultDemoSession();
-            Navigation.NavigateTo("/driver/navigation");
+            if (DriverAuth.CurrentSession == null) DriverAuth.InitializeDefaultDemoSession();
+            Navigation.NavigateTo("/driver/roster");
         }
         else if (role == "Admin")
         {
-            // Admin session already initialized in AdminAuthStateProvider
             Navigation.NavigateTo("/admin/dashboard");
         }
         else
         {
-            // Parent
             Navigation.NavigateTo("/parent/dashboard");
         }
     }

@@ -15,6 +15,9 @@ public sealed class ParentConfiguration : IEntityTypeConfiguration<Parent>
         builder.Property(p => p.SchoolId).HasColumnName("school_id").IsRequired();
         builder.Property(p => p.UserId).HasColumnName("user_id").IsRequired();
 
+        builder.Property(p => p.FullName).HasColumnName("full_name").HasMaxLength(150).HasDefaultValue(string.Empty).IsRequired();
+        builder.Property(p => p.Email).HasColumnName("email").HasMaxLength(200).HasDefaultValue(string.Empty).IsRequired();
+        builder.Property(p => p.Phone).HasColumnName("phone").HasMaxLength(50).HasDefaultValue(string.Empty).IsRequired();
         builder.Property(p => p.PrimaryPhone).HasColumnName("primary_phone").HasMaxLength(50).IsRequired();
         builder.Property(p => p.AlternatePhone).HasColumnName("alternate_phone").HasMaxLength(50);
         builder.Property(p => p.EmergencyContactName).HasColumnName("emergency_contact_name").HasMaxLength(150);

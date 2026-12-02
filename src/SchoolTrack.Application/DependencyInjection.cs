@@ -51,11 +51,17 @@ public static class DependencyInjection
         services.AddScoped<UpdateStudentCommandHandler>();
         services.AddScoped<GetStudentsQueryHandler>();
         services.AddScoped<GetStudentByIdQueryHandler>();
+        services.AddScoped<GetAllStudentIdCardsQueryHandler>();
+        services.AddScoped<GetStudentIdCardByIdQueryHandler>();
+        services.AddScoped<GetParentChildrenIdCardsQueryHandler>();
+        services.AddScoped<RotateStudentBarcodeTokenCommandHandler>();
 
         // Parent handlers
         services.AddScoped<CreateParentCommandHandler>();
         services.AddScoped<LinkStudentCommandHandler>();
         services.AddScoped<GetParentsQueryHandler>();
+        services.AddScoped<GetParentNotificationsQueryHandler>();
+        services.AddScoped<MarkParentNotificationReadCommandHandler>();
 
         // Driver handlers
         services.AddScoped<CreateDriverCommandHandler>();
@@ -96,6 +102,10 @@ public static class DependencyInjection
         // Boarding handlers
         services.AddScoped<Features.Boarding.GetTripPassengerManifestQueryHandler>();
         services.AddScoped<Features.Boarding.GetUnknownCardTapsQueryHandler>();
+        services.AddScoped<Features.Boarding.ProcessBarcodeScanCommandHandler>();
+        services.AddScoped<Features.Boarding.SyncOfflineBarcodeScansCommandHandler>();
+        services.AddScoped<Features.Boarding.GetDriverBusRosterQueryHandler>();
+        services.AddScoped<Features.Boarding.GetBoardingAuditLogsQueryHandler>();
 
         return services;
     }

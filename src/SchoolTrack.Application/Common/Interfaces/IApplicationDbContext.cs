@@ -37,4 +37,6 @@ public interface IApplicationDbContext : IUnitOfWork
 
     DbSet<BoardingEvent> BoardingEvents { get; }
     DbSet<UnknownCardTap> UnknownCardTaps { get; }
+    DbSet<ScanAuditLog> ScanAuditLogs { get; }
+    DbSet<ParentNotification> ParentNotifications { get; }
 }

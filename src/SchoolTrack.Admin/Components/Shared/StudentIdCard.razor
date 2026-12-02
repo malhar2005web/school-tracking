@@ -1,0 +1,101 @@
+@using SchoolTrack.Shared.Barcodes
+@using SchoolTrack.Shared.DTOs.Boarding
+@inject IJSRuntime JSRuntime
+
+@if (Card != null)
+{
+    var elementId = $"id-card-{Card.AdmissionNumber}";
+    <div id="@elementId" class="clay-card" style="background:linear-gradient(160deg, #ffffff 0%, #f6f4ff 100%); border:1.5px solid #d9d4ff; border-radius:1.25rem; overflow:hidden; box-shadow:0 10px 26px rgba(41,42,66,0.1); display:flex; flex-direction:column;">
+        <div style="background:linear-gradient(135deg, #4338ca 0%, #644bba 100%); padding:0.75rem 1rem; color:#ffffff; display:flex; align-items:center; justify-content:space-between;">
+            <div style="display:flex; align-items:center; gap:0.55rem;">
+                <div style="width:2.1rem; height:2.1rem; border-radius:0.625rem; background:rgba(255,255,255,0.2); display:flex; align-items:center; justify-content:center;">
+                    <span class="material-symbols-outlined" style="font-size:20px; color:#ffffff;">school</span>
+                </div>
+                <div>
+                    <div style="font-size:13px; font-weight:800; line-height:1.1;">@Card.SchoolName</div>
+                    <div style="font-size:9px; opacity:0.88; font-weight:700; text-transform:uppercase; letter-spacing:0.08em;">Official Student Transit ID</div>
+                </div>
+            </div>
+            <span style="background:rgba(255,255,255,0.22); padding:2px 8px; border-radius:9999px; font-size:10px; font-weight:800;">@Card.BusNumber</span>
+        </div>
+
+        <div style="padding:1rem; display:flex; gap:0.875rem; align-items:center;">
+            <div style="width:4.25rem; height:4.25rem; border-radius:0.875rem; overflow:hidden; border:2px solid #9b83f6; background:#eeecff; flex-shrink:0; display:flex; align-items:center; justify-content:center;">
+                @if (!string.IsNullOrWhiteSpace(Card.PhotoUrl))
+                {
+                    <img src="@Card.PhotoUrl" alt="@Card.StudentName" style="width:100%; height:100%; object-fit:cover;" />
+                }
+                else
+                {
+                    <span class="material-symbols-outlined" style="font-size:32px; color:#644bba;">person</span>
+                }
+            </div>
+
+            <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:0.2rem;">
+                <div style="font-size:16px; font-weight:800; color:#181930; line-height:1.2;">@Card.StudentName</div>
+                <div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:2px;">
+                    <span style="background:#eeecff; color:#4338ca; padding:2px 7px; border-radius:6px; font-size:10px; font-weight:800;">@Card.ClassSection</span>
+                    <span style="background:#f3f4f6; color:#374151; padding:2px 7px; border-radius:6px; font-size:10px; font-weight:700;">Adm: @Card.AdmissionNumber</span>
+                    @if (!string.IsNullOrWhiteSpace(Card.RollNumber))
+                    {
+                        <span style="background:#f3f4f6; color:#374151; padding:2px 7px; border-radius:6px; font-size:10px; font-weight:700;">Roll #@Card.RollNumber</span>
+                    }
+                </div>
+                <div style="font-size:11px; color:#484552; margin-top:2px;">
+                    <strong>Parent:</strong> @Card.ParentName
+                </div>
+                <div style="font-size:10px; color:#0c6b55; font-weight:700;">
+                    @Card.BusNumber (@Card.BusRegistrationNumber)
+                </div>
+            </div>
+        </div>
+
+        <div style="margin:0 1rem 0.75rem 1rem; background:#ffffff; border:1px solid #e5e7eb; border-radius:0.75rem; padding:0.5rem 0.75rem; text-align:center;">
+            @((MarkupString)BarcodeSvg)
+            <div style="font-size:9px; color:#6b7280; margin-top:2px; font-weight:600;">CODE 128 TRANSIT TOKEN &bull; SCAN AT BUS BOARDING</div>
+        </div>
+
+        @if (ShowActions)
+        {
+            <div style="padding:0 1rem 0.875rem 1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <button type="button" class="clay-btn clay-btn-surface" style="flex:1; padding:0.45rem 0.65rem; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:4px;" @onclick="DownloadBarcodeSvg">
+                    <span class="material-symbols-outlined" style="font-size:15px; color:#4338ca;">download</span>
+                    <span>Download Barcode</span>
+                </button>
+                <button type="button" class="clay-btn clay-btn-surface" style="flex:1; padding:0.45rem 0.65rem; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:4px;" @onclick="PrintCard">
+                    <span class="material-symbols-outlined" style="font-size:15px; color:#0c6b55;">print</span>
+                    <span>Print Card</span>
+                </button>
+                @if (OnRotateClicked.HasDelegate)
+                {
+                    <button type="button" class="clay-btn clay-btn-surface" style="padding:0.45rem 0.65rem; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:4px;" @onclick="() => OnRotateClicked.InvokeAsync(Card)" title="Rotate Barcode Token">
+                        <span class="material-symbols-outlined" style="font-size:15px; color:#d97706;">autorenew</span>
+                    </button>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public StudentIdCardDto? Card { get; set; }
+    [Parameter] public bool ShowActions { get; set; } = true;
+    [Parameter] public EventCallback<StudentIdCardDto> OnRotateClicked { get; set; }
+
+    private string BarcodeSvg => Card != null && !string.IsNullOrWhiteSpace(Card.PublicBarcodeToken)
+        ? Code128BarcodeGenerator.GenerateSvg(Card.PublicBarcodeToken, height: 64, showText: true)
+        : string.Empty;
+
+    private async Task DownloadBarcodeSvg()
+    {
+        if (Card == null) return;
+        var svg = Code128BarcodeGenerator.GenerateSvg(Card.PublicBarcodeToken, height: 96, showText: true);
+        await JSRuntime.InvokeVoidAsync("schoolTrackBarcode.downloadFile", $"{Card.AdmissionNumber}-barcode.svg", svg, "image/svg+xml");
+    }
+
+    private async Task PrintCard()
+    {
+        if (Card == null) return;
+        await JSRuntime.InvokeVoidAsync("schoolTrackBarcode.printElement", $"id-card-{Card.AdmissionNumber}", $"{Card.StudentName} - ID Card");
+    }
+}

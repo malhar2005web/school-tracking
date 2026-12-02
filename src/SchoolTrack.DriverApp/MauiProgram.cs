@@ -1,5 +1,9 @@
 using Microsoft.Extensions.Logging;
 using SchoolTrack.DriverApp.Services;
+using SchoolTrack.Shared.Configuration;
+#if ANDROID || WINDOWS || IOS || MACCATALYST
+using ZXing.Net.Maui.Controls;
+#endif
 
 namespace SchoolTrack.DriverApp;
 
@@ -10,6 +14,9 @@ public static class MauiProgram
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
+#if ANDROID || WINDOWS || IOS || MACCATALYST
+            .UseBarcodeReader()
+#endif
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
@@ -22,10 +29,26 @@ public static class MauiProgram
         builder.Logging.AddDebug();
 #endif
 
+        // Shared configurable API endpoint state
+#if ANDROID || WINDOWS || IOS || MACCATALYST
+        const string defaultApiUrl = "http://173.249.59.181/";
+        if (!Preferences.Default.Get("ST_ApiMigratedV2", false))
+        {
+            Preferences.Default.Set("ST_ApiBaseUrl", defaultApiUrl);
+            Preferences.Default.Set("ST_ApiMigratedV2", true);
+        }
+        var savedUrl = Preferences.Default.Get("ST_ApiBaseUrl", defaultApiUrl);
+#else
+        var savedUrl = "http://173.249.59.181/";
+#endif
+        var endpointState = new BackendEndpointState(savedUrl);
+        builder.Services.AddSingleton(endpointState);
+
         // HTTP Client
         builder.Services.AddScoped(sp => new HttpClient
         {
-            BaseAddress = new Uri("http://localhost:5000/")
+            BaseAddress = endpointState.BaseUri,
+            Timeout = TimeSpan.FromSeconds(15)
         });
 
         // SchoolTrack Driver App Services
@@ -33,6 +56,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<IDriverApiClient, DriverApiClient>();
         builder.Services.AddSingleton<DriverTrackingHubService>();
         builder.Services.AddSingleton<IDriverNotificationService, DriverNotificationService>();
+        builder.Services.AddSingleton<IBarcodeScannerService, BarcodeScannerService>();
+        builder.Services.AddSingleton<OfflineBarcodeQueueService>();
 
         return builder.Build();
     }

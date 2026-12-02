@@ -1,0 +1,369 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using SchoolTrack.Application.Common.Interfaces;
+using SchoolTrack.Application.Features.Boarding;
+using SchoolTrack.Application.Features.Parents;
+using SchoolTrack.Application.Features.Students;
+using SchoolTrack.Domain.Constants;
+using SchoolTrack.Domain.Interfaces;
+using SchoolTrack.Infrastructure.Authentication;
+using SchoolTrack.Infrastructure.Persistence.Context;
+using SchoolTrack.Infrastructure.Persistence.Seeding;
+using SchoolTrack.Infrastructure.Services;
+using SchoolTrack.Shared.Barcodes;
+using SchoolTrack.Shared.DTOs.Boarding;
+using SchoolTrack.Shared.DTOs.Devices;
+using SchoolTrack.Shared.DTOs.RealTime;
+
+namespace SchoolTrack.Api.Tests;
+
+/// <summary>
+/// Comprehensive verification covering Demo Family Seeding (3 Parents, 5 Students, 2 Buses),
+/// 1D Code 128 Barcode ID Cards, Driver Boarding Attendance, Wrong-Bus/Duplicate/Invalid Rejection,
+/// Parent Notification Persistence, Audit Trail, and Zero-UUID Exposure.
+/// </summary>
+public sealed class BarcodeBoardingEndToEndTests
+{
+    private readonly IDateTimeProvider _dateTime = new SystemDateTimeProvider();
+    private readonly IPasswordHasher _passwordHasher = new PasswordHasher();
+    private readonly IBarcodeTokenService _barcodeService = new BarcodeTokenService(
+        Options.Create(new JwtSettings
+        {
+            SecretKey = "SchoolTrack_UnitTestSecretKey_ForAesGcmAndTokenHashing_2026!"
+        }));
+
+    private SchoolTrackDbContext CreateDbContext(string dbName)
+    {
+        var options = new DbContextOptionsBuilder<SchoolTrackDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .Options;
+
+        return new SchoolTrackDbContext(options, new TestTenant(DemoFamilySeeder.DefaultSchoolId), _dateTime);
+    }
+
+    private async Task<SchoolTrackDbContext> CreateSeededDbAsync(string dbName)
+    {
+        var db = CreateDbContext(dbName);
+        var seeder = new DemoFamilySeeder(
+            db,
+            _passwordHasher,
+            _barcodeService,
+            _dateTime,
+            NullLogger<DemoFamilySeeder>.Instance);
+
+        await seeder.SeedAsync();
+        await seeder.SeedAsync(); // Verify idempotency directly
+        return db;
+    }
+
+    [Fact]
+    public async Task DemoSeeder_IsIdempotent_AndCreatesExact3Parents5Students2Buses()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(DemoSeeder_IsIdempotent_AndCreatesExact3Parents5Students2Buses));
+
+        Assert.Equal(3, await db.Parents.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(5, await db.Students.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(2, await db.Buses.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(2, await db.Drivers.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(5, await db.ParentStudents.IgnoreQueryFilters().CountAsync());
+
+        var cardsHandler = new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime);
+        var cards = await cardsHandler.HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        Assert.Equal(5, cards.Count);
+        Assert.Equal(5, cards.Select(c => c.PublicBarcodeToken).Distinct().Count());
+        Assert.Equal("Bus 01", cards.Single(c => c.StudentName == "Aarav Sharma").BusNumber);
+        Assert.Equal("Bus 01", cards.Single(c => c.StudentName == "Ananya Sharma").BusNumber);
+        Assert.Equal("Bus 01", cards.Single(c => c.StudentName == "Rohan Patel").BusNumber);
+        Assert.Equal("Bus 02", cards.Single(c => c.StudentName == "Riya Patel").BusNumber);
+        Assert.Equal("Bus 01", cards.Single(c => c.StudentName == "Aditya Kulkarni").BusNumber);
+    }
+
+    [Fact]
+    public async Task Test1_ParentWithTwoSiblingsSameBus_BoardsIndependentlyAndNotifiesParentTwice()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(Test1_ParentWithTwoSiblingsSameBus_BoardsIndependentlyAndNotifiesParentTwice));
+        var broadcaster = new TestTrackingBroadcaster();
+        var cards = await new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime)
+            .HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        var driver1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver1Email);
+        var rajeshUser = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Parent1Email);
+
+        var aaravCard = cards.Single(c => c.StudentName == "Aarav Sharma");
+        var ananyaCard = cards.Single(c => c.StudentName == "Ananya Sharma");
+
+        var scanHandler = new ProcessBarcodeScanCommandHandler(
+            db, _barcodeService, _dateTime, broadcaster, NullLogger<ProcessBarcodeScanCommandHandler>.Instance);
+
+        var r1 = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, aaravCard.PublicBarcodeToken,
+            18.5204m, 73.8567m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        var r2 = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, ananyaCard.PublicBarcodeToken,
+            18.5205m, 73.8568m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        Assert.True(r1.Success);
+        Assert.Equal("BOARDED", r1.BoardingStatus);
+        Assert.Equal("Bus 01", r1.BusNumber);
+        Assert.True(r1.ParentNotified);
+
+        Assert.True(r2.Success);
+        Assert.Equal("BOARDED", r2.BoardingStatus);
+        Assert.Equal("Bus 01", r2.BusNumber);
+        Assert.True(r2.ParentNotified);
+
+        var notifications = await new GetParentNotificationsQueryHandler(db)
+            .HandleAsync(new GetParentNotificationsQuery(rajeshUser.Id));
+        Assert.Equal(2, notifications.Count);
+        Assert.Contains(notifications, n => n.StudentName == "Aarav Sharma" && n.BusNumber == "Bus 01");
+        Assert.Contains(notifications, n => n.StudentName == "Ananya Sharma" && n.BusNumber == "Bus 01");
+    }
+
+    [Fact]
+    public async Task Test2And3_SiblingsDifferentBuses_CorrectDriverSucceeds_WrongBusDriverRejected()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(Test2And3_SiblingsDifferentBuses_CorrectDriverSucceeds_WrongBusDriverRejected));
+        var broadcaster = new TestTrackingBroadcaster();
+        var cards = await new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime)
+            .HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        var driver1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver1Email);
+        var driver2User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver2Email);
+        var amitUser = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Parent2Email);
+
+        var rohanCard = cards.Single(c => c.StudentName == "Rohan Patel");
+        var riyaCard = cards.Single(c => c.StudentName == "Riya Patel");
+
+        var scanHandler = new ProcessBarcodeScanCommandHandler(
+            db, _barcodeService, _dateTime, broadcaster, NullLogger<ProcessBarcodeScanCommandHandler>.Instance);
+
+        // TEST 3: Wrong Bus -> Driver 1 (Bus 01) attempts to scan Riya Patel (Bus 02)
+        var wrongBusResult = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, riyaCard.PublicBarcodeToken,
+            18.52m, 73.85m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        Assert.False(wrongBusResult.Success);
+        Assert.Equal("WRONG_BUS", wrongBusResult.StatusCode);
+
+        // TEST 2: Rohan on Bus 01 & Riya on Bus 02 -> Both succeed with assigned drivers
+        var rohanResult = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, rohanCard.PublicBarcodeToken,
+            18.52m, 73.85m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        var riyaResult = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver2User.Id, DemoFamilySeeder.DefaultSchoolId, riyaCard.PublicBarcodeToken,
+            18.54m, 73.87m, "ANDROID-BUS02", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        Assert.True(rohanResult.Success);
+        Assert.Equal("Bus 01", rohanResult.BusNumber);
+
+        Assert.True(riyaResult.Success);
+        Assert.Equal("Bus 02", riyaResult.BusNumber);
+
+        var amitNotifications = await new GetParentNotificationsQueryHandler(db)
+            .HandleAsync(new GetParentNotificationsQuery(amitUser.Id));
+        Assert.Equal(2, amitNotifications.Count);
+        Assert.Contains(amitNotifications, n => n.StudentName == "Rohan Patel" && n.BusNumber == "Bus 01");
+        Assert.Contains(amitNotifications, n => n.StudentName == "Riya Patel" && n.BusNumber == "Bus 02");
+    }
+
+    [Fact]
+    public async Task Test4_OnlyChildParent_SureshKulkarni_BoardsBus01AndNotifiesParent()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(Test4_OnlyChildParent_SureshKulkarni_BoardsBus01AndNotifiesParent));
+        var broadcaster = new TestTrackingBroadcaster();
+        var cards = await new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime)
+            .HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        var driver1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver1Email);
+        var sureshUser = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Parent3Email);
+        var adityaCard = cards.Single(c => c.StudentName == "Aditya Kulkarni");
+
+        var scanHandler = new ProcessBarcodeScanCommandHandler(
+            db, _barcodeService, _dateTime, broadcaster, NullLogger<ProcessBarcodeScanCommandHandler>.Instance);
+
+        var res = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, adityaCard.PublicBarcodeToken,
+            18.51m, 73.84m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        Assert.True(res.Success);
+        Assert.Equal("Aditya Kulkarni", res.StudentName);
+        Assert.Equal("Bus 01", res.BusNumber);
+
+        var roster = await new GetDriverBusRosterQueryHandler(db, _dateTime)
+            .HandleAsync(new GetDriverBusRosterQuery(driver1User.Id, DemoFamilySeeder.DefaultSchoolId));
+        Assert.Equal(4, roster.TotalStudents);
+        Assert.Equal(1, roster.BoardedCount);
+        Assert.Equal(3, roster.NotBoardedCount);
+
+        var sureshNotifs = await new GetParentNotificationsQueryHandler(db)
+            .HandleAsync(new GetParentNotificationsQuery(sureshUser.Id));
+        Assert.Single(sureshNotifs);
+        Assert.Contains("Aditya Kulkarni", sureshNotifs[0].Message);
+    }
+
+    [Fact]
+    public async Task Test5And6_DuplicateBoarding_InvalidUuid_UnknownToken_ExpiredOrRevoked_AllRejectedCleanlyAndAudited()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(Test5And6_DuplicateBoarding_InvalidUuid_UnknownToken_ExpiredOrRevoked_AllRejectedCleanlyAndAudited));
+        var broadcaster = new TestTrackingBroadcaster();
+        var cards = await new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime)
+            .HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        var driver1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver1Email);
+        var aaravCard = cards.Single(c => c.StudentName == "Aarav Sharma");
+        var adityaStudent = await db.Students.IgnoreQueryFilters().SingleAsync(s => s.AdmissionNumber == "ST-2026-005");
+
+        var scanHandler = new ProcessBarcodeScanCommandHandler(
+            db, _barcodeService, _dateTime, broadcaster, NullLogger<ProcessBarcodeScanCommandHandler>.Instance);
+
+        // First scan succeeds
+        var first = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, aaravCard.PublicBarcodeToken,
+            18.52m, 73.85m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+        Assert.True(first.Success);
+
+        // TEST 5: Duplicate scan on same trip rejected cleanly
+        var dup = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, aaravCard.PublicBarcodeToken,
+            18.52m, 73.85m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+        Assert.False(dup.Success);
+        Assert.Equal("DUPLICATE_BOARDING", dup.StatusCode);
+
+        // TEST 6a: UUID-shaped string rejected as INVALID_BARCODE (never exposes permanent UUID lookup)
+        var uuidAttempt = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, adityaStudent.Id.ToString(),
+            18.52m, 73.85m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+        Assert.False(uuidAttempt.Success);
+        Assert.Equal("INVALID_BARCODE", uuidAttempt.StatusCode);
+
+        // TEST 6b: Garbage/corrupted barcode string rejected as INVALID_BARCODE
+        var invalidAttempt = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, "INVALID!",
+            18.52m, 73.85m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+        Assert.False(invalidAttempt.Success);
+        Assert.Equal("INVALID_BARCODE", invalidAttempt.StatusCode);
+
+        // TEST 6c: Valid syntax unknown token rejected cleanly
+        var unknownToken = _barcodeService.GenerateOpaqueToken();
+        var unknownAttempt = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, unknownToken,
+            18.52m, 73.85m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+        Assert.False(unknownAttempt.Success);
+        Assert.Equal("UNKNOWN_TOKEN", unknownAttempt.StatusCode);
+
+        // TEST 6d: Revoked token rejected cleanly
+        var adityaCard = cards.Single(c => c.StudentName == "Aditya Kulkarni");
+        adityaStudent.IsBarcodeTokenRevoked = true;
+        await db.SaveChangesAsync();
+        var revokedAttempt = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, adityaCard.PublicBarcodeToken,
+            18.52m, 73.85m, "ANDROID-BUS01", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+        Assert.False(revokedAttempt.Success);
+        Assert.Equal("EXPIRED_OR_REVOKED", revokedAttempt.StatusCode);
+
+        // Confirm immutable ScanAuditLogs recorded all 6 attempts (1 CONFIRMED + 5 rejections)
+        var scanAudits = await db.ScanAuditLogs.IgnoreQueryFilters().ToListAsync();
+        Assert.Equal(6, scanAudits.Count);
+
+        var confirmedEvents = await new GetBoardingAuditLogsQueryHandler(db)
+            .HandleAsync(new GetBoardingAuditLogsQuery(DemoFamilySeeder.DefaultSchoolId));
+        Assert.Single(confirmedEvents);
+        Assert.Single(await db.BoardingEvents.IgnoreQueryFilters().ToListAsync());
+    }
+
+    [Fact]
+    public async Task Test7And8And9_AuditMetadata_Code128LinearBarcode_AndZeroUuidExposure()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(Test7And8And9_AuditMetadata_Code128LinearBarcode_AndZeroUuidExposure));
+        var broadcaster = new TestTrackingBroadcaster();
+        var cards = await new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime)
+            .HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        var driver1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver1Email);
+        var rohan = await db.Students.IgnoreQueryFilters().SingleAsync(s => s.AdmissionNumber == "ST-2026-003");
+        var rohanCard = cards.Single(c => c.StudentName == "Rohan Patel");
+
+        // TEST 8 & 9: Every student ID card has opaque Code 128 linear SVG barcode without QR code or permanent UUID
+        foreach (var card in cards)
+        {
+            Assert.Equal("CODE_128", card.BarcodeFormat);
+            Assert.True(_barcodeService.IsValidTokenFormat(card.PublicBarcodeToken));
+            Assert.False(Guid.TryParse(card.PublicBarcodeToken, out _));
+
+            var svg = Code128BarcodeGenerator.GenerateSvg(card.PublicBarcodeToken);
+            Assert.Contains("<svg", svg);
+            Assert.Contains("<rect", svg);
+            Assert.DoesNotContain(rohan.Id.ToString(), svg, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // TEST 7: Scan records UTC timestamp, driver_id, bus_id, gps latitude/longitude, device_id
+        var scanHandler = new ProcessBarcodeScanCommandHandler(
+            db, _barcodeService, _dateTime, broadcaster, NullLogger<ProcessBarcodeScanCommandHandler>.Instance);
+
+        var response = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, rohanCard.PublicBarcodeToken,
+            18.531234m, 73.861234m, "PIXEL-7-BUS01", "BOARDING", DateTimeOffset.UtcNow, "10.0.2.2"));
+
+        Assert.True(response.Success);
+
+        // Verify scanner response JSON exposes ZERO permanent internal UUIDs
+        var serialized = JsonSerializer.Serialize(response);
+        Assert.DoesNotContain(rohan.Id.ToString(), serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(rohan.ParentId!.Value.ToString(), serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(rohan.BusId!.Value.ToString(), serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(driver1User.Id.ToString(), serialized, StringComparison.OrdinalIgnoreCase);
+
+        var boardingRecord = await db.BoardingEvents.IgnoreQueryFilters().SingleAsync(e => e.StudentId == rohan.Id);
+        Assert.Equal("BOARDING", boardingRecord.EventType);
+        Assert.Equal("CONFIRMED", boardingRecord.ScanStatus);
+        Assert.Equal(18.531234m, boardingRecord.Latitude);
+        Assert.Equal(73.861234m, boardingRecord.Longitude);
+        Assert.Equal("PIXEL-7-BUS01", boardingRecord.DeviceId);
+        Assert.NotNull(boardingRecord.DriverId);
+        Assert.NotEqual(Guid.Empty, boardingRecord.BusId);
+    }
+
+    [Fact]
+    public async Task OfflineSync_ValidatesEachQueuedScanIndependently_RejectsWrongBusAndDuplicates()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(OfflineSync_ValidatesEachQueuedScanIndependently_RejectsWrongBusAndDuplicates));
+        var broadcaster = new TestTrackingBroadcaster();
+        var cards = await new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime)
+            .HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        var driver1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver1Email);
+        var aaravCard = cards.Single(c => c.StudentName == "Aarav Sharma");
+        var riyaCard = cards.Single(c => c.StudentName == "Riya Patel"); // Bus 02!
+
+        var scanHandler = new ProcessBarcodeScanCommandHandler(
+            db, _barcodeService, _dateTime, broadcaster, NullLogger<ProcessBarcodeScanCommandHandler>.Instance);
+        var syncHandler = new SyncOfflineBarcodeScansCommandHandler(scanHandler);
+
+        var batch = new OfflineBarcodeSyncRequest(new[]
+        {
+            new OfflineBarcodeScanItem("local-1", aaravCard.PublicBarcodeToken, 18.52m, 73.85m, "OFFLINE-DEV", "BOARDING", DateTimeOffset.UtcNow.AddMinutes(-3)),
+            new OfflineBarcodeScanItem("local-2", aaravCard.PublicBarcodeToken, 18.52m, 73.85m, "OFFLINE-DEV", "BOARDING", DateTimeOffset.UtcNow.AddMinutes(-2)),
+            new OfflineBarcodeScanItem("local-3", riyaCard.PublicBarcodeToken, 18.52m, 73.85m, "OFFLINE-DEV", "BOARDING", DateTimeOffset.UtcNow.AddMinutes(-1))
+        });
+
+        var results = await syncHandler.HandleAsync(new SyncOfflineBarcodeScansCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, batch.Scans, "127.0.0.1"));
+
+        Assert.Equal(3, results.Count);
+        Assert.True(results[0].Success);
+        Assert.Equal("local-1", results[0].LocalScanId);
+
+        Assert.False(results[1].Success);
+        Assert.Equal("DUPLICATE_BOARDING", results[1].StatusCode);
+        Assert.Equal("local-2", results[1].LocalScanId);
+
+        Assert.False(results[2].Success);
+        Assert.Equal("WRONG_BUS", results[2].StatusCode);
+        Assert.Equal("local-3", results[2].LocalScanId);
+    }
+}

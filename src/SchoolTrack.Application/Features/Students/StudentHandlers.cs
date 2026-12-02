@@ -33,11 +33,16 @@ public sealed class CreateStudentCommandHandler
 {
     private readonly IApplicationDbContext _context;
     private readonly ITenantContext _tenantContext;
+    private readonly IBarcodeTokenService? _barcodeTokenService;
 
-    public CreateStudentCommandHandler(IApplicationDbContext context, ITenantContext tenantContext)
+    public CreateStudentCommandHandler(
+        IApplicationDbContext context,
+        ITenantContext tenantContext,
+        IBarcodeTokenService? barcodeTokenService = null)
     {
         _context = context;
         _tenantContext = tenantContext;
+        _barcodeTokenService = barcodeTokenService;
     }
 
     public async Task<StudentDto> HandleAsync(CreateStudentCommand command, CancellationToken cancellationToken = default)
@@ -61,6 +66,19 @@ public sealed class CreateStudentCommandHandler
             throw new ArgumentException($"A student with admission number '{admissionNo}' already exists in this school.");
         }
 
+        string? tokenHash = null;
+        string? encryptedToken = null;
+        DateTimeOffset? issuedAt = null;
+        DateTimeOffset? expiresAt = null;
+        if (_barcodeTokenService != null)
+        {
+            var rawToken = _barcodeTokenService.GenerateOpaqueToken();
+            tokenHash = _barcodeTokenService.HashToken(rawToken);
+            encryptedToken = _barcodeTokenService.EncryptTokenForCard(rawToken);
+            issuedAt = DateTimeOffset.UtcNow;
+            expiresAt = issuedAt.Value.AddYears(2);
+        }
+
         var student = new Student
         {
             Id = Guid.CreateVersion7(),
@@ -74,6 +92,11 @@ public sealed class CreateStudentCommandHandler
             DateOfBirth = command.DateOfBirth,
             EmergencyContactPhone = command.EmergencyContactPhone?.Trim(),
             SeatNumber = command.SeatNumber?.Trim(),
+            BarcodeTokenHash = tokenHash,
+            BarcodeTokenEncrypted = encryptedToken,
+            BarcodeTokenIssuedAt = issuedAt,
+            BarcodeTokenExpiresAt = expiresAt,
+            Status = "Active",
             IsActive = true
         };
 

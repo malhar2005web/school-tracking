@@ -97,6 +97,23 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("device_id");
+
+                    b.Property<Guid?>("DriverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("driver_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("BOARDING")
+                        .HasColumnName("event_type");
+
                     b.Property<bool>("IsManualOverride")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -122,17 +139,25 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("recorded_at");
 
-                    b.Property<Guid>("RfidCardId")
+                    b.Property<Guid?>("RfidCardId")
                         .HasColumnType("uuid")
                         .HasColumnName("rfid_card_id");
 
-                    b.Property<Guid>("RfidDeviceId")
+                    b.Property<Guid?>("RfidDeviceId")
                         .HasColumnType("uuid")
                         .HasColumnName("rfid_device_id");
 
                     b.Property<Guid?>("RouteStopId")
                         .HasColumnType("uuid")
                         .HasColumnName("route_stop_id");
+
+                    b.Property<string>("ScanStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("CONFIRMED")
+                        .HasColumnName("scan_status");
 
                     b.Property<string>("ScanType")
                         .IsRequired()
@@ -160,9 +185,19 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");
 
+                    b.Property<string>("VerificationMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("RFID")
+                        .HasColumnName("verification_method");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BusId");
+
+                    b.HasIndex("DriverId");
 
                     b.HasIndex("RfidCardId");
 
@@ -173,6 +208,11 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                     b.HasIndex("SchoolId", "ScannedAt");
 
                     b.HasIndex("StudentId", "ScannedAt");
+
+                    b.HasIndex("TripId", "StudentId", "EventType")
+                        .IsUnique()
+                        .HasDatabaseName("ix_boarding_events_unique_barcode_trip_student_event")
+                        .HasFilter("scan_status = 'CONFIRMED' AND verification_method = 'BARCODE'");
 
                     b.HasIndex("TripId", "StudentId", "ScannedAt");
 
@@ -200,6 +240,10 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DriverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("driver_id");
 
                     b.Property<DateTimeOffset?>("FitnessExpiry")
                         .HasColumnType("timestamptz")
@@ -234,15 +278,31 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("registration_number");
 
+                    b.Property<Guid?>("RouteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("route_id");
+
                     b.Property<Guid>("SchoolId")
                         .HasColumnType("uuid")
                         .HasColumnName("school_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Active")
+                        .HasColumnName("status");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DriverId");
+
+                    b.HasIndex("RouteId");
 
                     b.HasIndex("SchoolId", "RegistrationNumber")
                         .IsUnique()
@@ -694,6 +754,14 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("")
+                        .HasColumnName("email");
+
                     b.Property<string>("EmergencyContactName")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")
@@ -703,6 +771,22 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("emergency_contact_phone");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasDefaultValue("")
+                        .HasColumnName("full_name");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("")
+                        .HasColumnName("phone");
 
                     b.Property<string>("PrimaryPhone")
                         .IsRequired()
@@ -732,6 +816,126 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_parents_school_user_id");
 
                     b.ToTable("parents", (string)null);
+                });
+
+            modelBuilder.Entity("SchoolTrack.Domain.Entities.ParentNotification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("BoardingEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("boarding_event_id");
+
+                    b.Property<Guid>("BusId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bus_id");
+
+                    b.Property<string>("BusNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("bus_number");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeliveryChannel")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("delivery_channel");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("event_type");
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_read");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("latitude");
+
+                    b.Property<string>("LocationLabel")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("location_label");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("longitude");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("message");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
+                    b.Property<Guid>("ParentUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_user_id");
+
+                    b.Property<string>("PushProviderStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("push_provider_status");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("read_at");
+
+                    b.Property<Guid>("SchoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("school_id");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BoardingEventId");
+
+                    b.HasIndex("BusId");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("ParentUserId", "OccurredAt")
+                        .HasDatabaseName("ix_parent_notifications_user_occurred");
+
+                    b.HasIndex("StudentId", "OccurredAt")
+                        .HasDatabaseName("ix_parent_notifications_student_occurred");
+
+                    b.ToTable("parent_notifications", (string)null);
                 });
 
             modelBuilder.Entity("SchoolTrack.Domain.Entities.ParentStudent", b =>
@@ -1174,6 +1378,111 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                     b.ToTable("route_stops", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolTrack.Domain.Entities.ScanAuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AttemptedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("attempted_at");
+
+                    b.Property<Guid?>("BusId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bus_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("device_id");
+
+                    b.Property<Guid?>("DriverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("driver_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("event_type");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip_address");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("latitude");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("longitude");
+
+                    b.Property<string>("ScanStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("scan_status");
+
+                    b.Property<Guid>("SchoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("school_id");
+
+                    b.Property<Guid?>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<string>("TokenHint")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("token_hint");
+
+                    b.Property<Guid?>("TripId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trip_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("TripId");
+
+                    b.HasIndex("BusId", "AttemptedAt")
+                        .HasDatabaseName("ix_scan_audit_logs_bus_attempted_at");
+
+                    b.HasIndex("DriverId", "AttemptedAt")
+                        .HasDatabaseName("ix_scan_audit_logs_driver_attempted_at");
+
+                    b.HasIndex("SchoolId", "AttemptedAt")
+                        .HasDatabaseName("ix_scan_audit_logs_school_attempted_at");
+
+                    b.ToTable("scan_audit_logs", (string)null);
+                });
+
             modelBuilder.Entity("SchoolTrack.Domain.Entities.School", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1311,6 +1620,28 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("assigned_stop_id");
 
+                    b.Property<string>("BarcodeTokenEncrypted")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("barcode_token_encrypted");
+
+                    b.Property<DateTimeOffset?>("BarcodeTokenExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("barcode_token_expires_at");
+
+                    b.Property<string>("BarcodeTokenHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("barcode_token_hash");
+
+                    b.Property<DateTimeOffset?>("BarcodeTokenIssuedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("barcode_token_issued_at");
+
+                    b.Property<Guid?>("BusId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bus_id");
+
                     b.Property<Guid>("ClassId")
                         .HasColumnType("uuid")
                         .HasColumnName("class_id");
@@ -1345,16 +1676,31 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("is_active");
 
+                    b.Property<bool>("IsBarcodeTokenRevoked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_barcode_token_revoked");
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("last_name");
 
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
                     b.Property<string>("PhotoUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("photo_url");
+
+                    b.Property<string>("RollNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("roll_number");
 
                     b.Property<Guid>("SchoolId")
                         .HasColumnType("uuid")
@@ -1365,13 +1711,32 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("seat_number");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("Active")
+                        .HasColumnName("status");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BarcodeTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_students_barcode_token_hash")
+                        .HasFilter("barcode_token_hash IS NOT NULL");
+
+                    b.HasIndex("BusId")
+                        .HasDatabaseName("ix_students_bus_id");
+
                     b.HasIndex("ClassId");
+
+                    b.HasIndex("ParentId")
+                        .HasDatabaseName("ix_students_parent_id");
 
                     b.HasIndex("SchoolId", "AdmissionNumber")
                         .IsUnique()
@@ -1732,17 +2097,20 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SchoolTrack.Domain.Entities.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SchoolTrack.Domain.Entities.RfidCard", "RfidCard")
                         .WithMany()
                         .HasForeignKey("RfidCardId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SchoolTrack.Domain.Entities.RfidDevice", "RfidDevice")
                         .WithMany()
                         .HasForeignKey("RfidDeviceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SchoolTrack.Domain.Entities.RouteStop", "RouteStop")
                         .WithMany()
@@ -1763,6 +2131,8 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
 
                     b.Navigation("Bus");
 
+                    b.Navigation("Driver");
+
                     b.Navigation("RfidCard");
 
                     b.Navigation("RfidDevice");
@@ -1772,6 +2142,23 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                     b.Navigation("Student");
 
                     b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("SchoolTrack.Domain.Entities.Bus", b =>
+                {
+                    b.HasOne("SchoolTrack.Domain.Entities.Driver", "PrimaryDriver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Route", "PrimaryRoute")
+                        .WithMany()
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("PrimaryDriver");
+
+                    b.Navigation("PrimaryRoute");
                 });
 
             modelBuilder.Entity("SchoolTrack.Domain.Entities.BusAssignment", b =>
@@ -1859,6 +2246,48 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SchoolTrack.Domain.Entities.ParentNotification", b =>
+                {
+                    b.HasOne("SchoolTrack.Domain.Entities.BoardingEvent", "BoardingEvent")
+                        .WithMany()
+                        .HasForeignKey("BoardingEventId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Bus", "Bus")
+                        .WithMany()
+                        .HasForeignKey("BusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Parent", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SchoolTrack.Domain.Entities.User", "ParentUser")
+                        .WithMany()
+                        .HasForeignKey("ParentUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BoardingEvent");
+
+                    b.Navigation("Bus");
+
+                    b.Navigation("Parent");
+
+                    b.Navigation("ParentUser");
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("SchoolTrack.Domain.Entities.ParentStudent", b =>
@@ -1949,6 +2378,37 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                     b.Navigation("Route");
                 });
 
+            modelBuilder.Entity("SchoolTrack.Domain.Entities.ScanAuditLog", b =>
+                {
+                    b.HasOne("SchoolTrack.Domain.Entities.Bus", "Bus")
+                        .WithMany()
+                        .HasForeignKey("BusId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Driver", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Bus");
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Student");
+
+                    b.Navigation("Trip");
+                });
+
             modelBuilder.Entity("SchoolTrack.Domain.Entities.SchoolSettings", b =>
                 {
                     b.HasOne("SchoolTrack.Domain.Entities.School", "School")
@@ -1962,13 +2422,27 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("SchoolTrack.Domain.Entities.Student", b =>
                 {
+                    b.HasOne("SchoolTrack.Domain.Entities.Bus", "AssignedBus")
+                        .WithMany("AssignedStudents")
+                        .HasForeignKey("BusId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SchoolTrack.Domain.Entities.Class", "Class")
                         .WithMany("Students")
                         .HasForeignKey("ClassId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SchoolTrack.Domain.Entities.Parent", "PrimaryParent")
+                        .WithMany("PrimaryStudents")
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AssignedBus");
+
                     b.Navigation("Class");
+
+                    b.Navigation("PrimaryParent");
                 });
 
             modelBuilder.Entity("SchoolTrack.Domain.Entities.Trip", b =>
@@ -2064,6 +2538,8 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("SchoolTrack.Domain.Entities.Bus", b =>
                 {
+                    b.Navigation("AssignedStudents");
+
                     b.Navigation("Assignments");
 
                     b.Navigation("GpsDevice");
@@ -2083,6 +2559,8 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("SchoolTrack.Domain.Entities.Parent", b =>
                 {
+                    b.Navigation("PrimaryStudents");
+
                     b.Navigation("StudentLinks");
                 });
 

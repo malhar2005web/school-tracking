@@ -1,13 +1,19 @@
-﻿@page "/driver/roster"
+@page "/driver/roster"
 @layout Layout.DriverLayout
+@using SchoolTrack.Shared.Configuration
+@using SchoolTrack.Shared.DTOs.Boarding
 @inject IDriverApiClient DriverApi
 @inject DriverAuthState AuthState
 @inject IDriverNotificationService NotificationService
 @inject DriverTrackingHubService TrackingHub
+@inject IBarcodeScannerService ScannerService
+@inject OfflineBarcodeQueueService OfflineQueue
+@inject BackendEndpointState EndpointState
+@inject IJSRuntime JSRuntime
 @inject NavigationManager Navigation
 @implements IDisposable
 
-<div class="driver-roster-view" style="max-width:32rem; margin:0 auto; padding:0 1rem; display:flex; flex-direction:column; gap:1rem;">
+<div class="driver-roster-view" style="max-width:32rem; margin:0 auto; padding:0 1rem 2rem 1rem; display:flex; flex-direction:column; gap:1rem;">
     <!-- Top Back to Route Nav -->
     <div style="display:flex; align-items:center; justify-content:space-between;">
         <button type="button"
@@ -17,205 +23,370 @@
             <span>Back to Live Navigation</span>
         </button>
         <span class="clay-badge-mint" style="font-size:11px; font-weight:800;">
-            @(AuthState.CurrentShift) Route
+            @DisplayBusNumber • @(AuthState.CurrentShift)
         </span>
     </div>
 
-    <!-- Hardware RFID Reader Status Hero Banner -->
-    <div class="clay-card" style="background:#ffffff; padding:1.25rem; border-radius:1.5rem; box-shadow:0 8px 24px rgba(24,25,48,0.06); display:flex; flex-direction:column; gap:0.875rem;">
-        <div style="display:flex; align-items:center; justify-content:space-between;">
-            <div style="display:flex; align-items:center; gap:0.625rem;">
-                <div style="width:2.5rem; height:2.5rem; border-radius:50%; background:#a1f3d7; color:#0c6b55; display:flex; align-items:center; justify-content:center;">
-                    <span class="material-symbols-outlined" style="font-size:22px;">contactless</span>
+    <!-- PROMINENT TOP CARD: SCAN STUDENT ID (Barcode Camera Scanner) -->
+    <div class="clay-card" style="background:linear-gradient(135deg, #ffffff 0%, #f1fdf8 100%); border:1.5px solid #85d6bb; padding:1.15rem 1.25rem; border-radius:1.5rem; box-shadow:0 10px 26px rgba(12,107,85,0.12); display:flex; flex-direction:column; gap:0.875rem;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;">
+            <div style="display:flex; align-items:center; gap:0.75rem;">
+                <div style="width:2.85rem; height:2.85rem; border-radius:0.95rem; background:#0c6b55; color:#ffffff; display:flex; align-items:center; justify-content:center; box-shadow:0 6px 14px rgba(12,107,85,0.3); flex-shrink:0;">
+                    <span class="material-symbols-outlined" style="font-size:26px;">barcode_scanner</span>
                 </div>
-                <div style="display:flex; flex-direction:column;">
-                    <span style="font-size:14px; font-weight:800; color:#181930;">Door RFID Scanner Online</span>
-                    <span style="font-size:11px; color:#484552;">Auto-detecting student badge ingress & egress</span>
+                <div>
+                    <h2 style="font-size:16px; font-weight:900; color:#181930; margin:0;">Scan Student ID</h2>
+                    <p style="font-size:12px; color:#484552; margin:0;">Scan student barcode to record bus boarding.</p>
                 </div>
             </div>
-
-            <div style="text-align:right;">
-                <span style="font-size:18px; font-weight:900; color:#0c6b55;">@OnboardCount / @TotalCount</span>
-                <span style="font-size:10px; font-weight:700; color:#797584; display:block;">ONBOARD (IN)</span>
+            <div style="text-align:right; flex-shrink:0;">
+                <span style="font-size:20px; font-weight:900; color:#0c6b55;">@SummaryBoardedCount / @SummaryTotalCount</span>
+                <span style="font-size:10px; font-weight:800; color:#484552; display:block; text-transform:uppercase;">Boarded</span>
             </div>
         </div>
 
-        <!-- In/Out Counter Chips -->
+        <!-- Boarding Progress Indicator -->
+        <div style="display:flex; flex-direction:column; gap:0.35rem;">
+            <div style="width:100%; height:9px; border-radius:999px; background:#e2e8f0; overflow:hidden;">
+                <div style="width:@(BoardingProgressPercent)%; height:100%; border-radius:999px; background:linear-gradient(90deg, #0c6b55 0%, #24a885 100%); transition:width 0.35s ease;"></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#484552;">
+                <span>Assigned: @SummaryTotalCount students</span>
+                <span>@BoardingProgressPercent% Complete</span>
+            </div>
+        </div>
+
+        <!-- Live Attendance Counters -->
         <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.5rem;">
-            <div class="clay-inset" style="padding:0.5rem; text-align:center;">
-                <span style="font-size:16px; font-weight:900; color:#0c6b55;">@OnboardCount</span>
-                <span style="font-size:9px; font-weight:800; color:#484552; display:block;">IN (Onboard)</span>
+            <div class="clay-inset" style="padding:0.5rem; text-align:center; background:#ffffff;">
+                <span style="font-size:16px; font-weight:900; color:#181930;">@SummaryTotalCount</span>
+                <span style="font-size:9px; font-weight:800; color:#484552; display:block;">TOTAL STUDENTS</span>
             </div>
-            <div class="clay-inset" style="padding:0.5rem; text-align:center;">
-                <span style="font-size:16px; font-weight:900; color:#644bba;">@DeboardedCount</span>
-                <span style="font-size:9px; font-weight:800; color:#484552; display:block;">OUT (Exited)</span>
+            <div class="clay-inset" style="padding:0.5rem; text-align:center; background:#f0fdf4;">
+                <span style="font-size:16px; font-weight:900; color:#0c6b55;">@SummaryBoardedCount</span>
+                <span style="font-size:9px; font-weight:800; color:#0c6b55; display:block;">BOARDED</span>
             </div>
-            <div class="clay-inset" style="padding:0.5rem; text-align:center;">
-                <span style="font-size:16px; font-weight:900; color:#cca741;">@PendingCount</span>
-                <span style="font-size:9px; font-weight:800; color:#484552; display:block;">Pending</span>
+            <div class="clay-inset" style="padding:0.5rem; text-align:center; background:#fffbeb;">
+                <span style="font-size:16px; font-weight:900; color:#b45309;">@SummaryNotBoardedCount</span>
+                <span style="font-size:9px; font-weight:800; color:#b45309; display:block;">NOT BOARDED</span>
             </div>
         </div>
+
+        <!-- Primary Scan Student CTA + Manual Token Toggle -->
+        <div style="display:flex; gap:0.5rem; align-items:stretch;">
+            <button type="button"
+                    disabled="@_isScanning"
+                    style="flex:1; min-height:3.25rem; background:#0c6b55; color:#ffffff; border:none; border-radius:1rem; padding:0.75rem 1rem; font-weight:900; font-size:15px; cursor:pointer; box-shadow:0 8px 18px rgba(12,107,85,0.32); display:flex; align-items:center; justify-content:center; gap:0.5rem; opacity:@(_isScanning ? "0.7" : "1");"
+                    @onclick="LaunchBarcodeScannerAsync">
+                <span class="material-symbols-outlined" style="font-size:22px;">qr_code_scanner</span>
+                <span>@(_isScanning ? "Scanning..." : "Scan Student")</span>
+            </button>
+            <button type="button"
+                    style="background:#eeecff; color:#4338ca; border:1px solid #c7d2fe; border-radius:1rem; padding:0 0.85rem; font-size:11px; font-weight:800; cursor:pointer; display:flex; align-items:center; gap:0.25rem;"
+                    @onclick="() => _showManualEntry = !_showManualEntry">
+                <span class="material-symbols-outlined" style="font-size:18px;">keyboard</span>
+                <span>Token</span>
+            </button>
+        </div>
+
+        @if (_showManualEntry)
+        {
+            <div style="display:flex; gap:0.5rem; align-items:center; background:#f8fafc; padding:0.5rem; border-radius:0.875rem; border:1px solid #e2e8f0;">
+                <input type="text"
+                       @bind="_manualTokenInput"
+                       placeholder="Enter STK barcode token (e.g. STK...)"
+                       style="flex:1; border:none; background:transparent; outline:none; font-size:13px; font-weight:700; color:#181930; font-family:monospace;" />
+                <button type="button"
+                        style="background:#644bba; color:#ffffff; border:none; border-radius:0.65rem; padding:0.45rem 0.75rem; font-size:11px; font-weight:800; cursor:pointer;"
+                        @onclick="SubmitManualTokenAsync">
+                    Verify
+                </button>
+            </div>
+        }
     </div>
 
-    <!-- Live Verified Tap Hero Card (Shows Last RFID Scan) -->
-    @if (LastScannedStudent != null)
+    <!-- Offline Pending Verification Queue Banner -->
+    @if (_pendingOfflineScans.Count > 0)
     {
-        <div class="clay-card" style="background:#a1f3d7; border:2px solid #85d6bb; padding:0.875rem 1.25rem; border-radius:1.25rem; display:flex; align-items:center; justify-content:space-between; box-shadow:0 6px 16px rgba(12,107,85,0.15);">
-            <div style="display:flex; align-items:center; gap:0.75rem;">
-                <img src="@LastScannedStudent.AvatarUrl"
-                     alt="@LastScannedStudent.FullName"
-                     style="width:2.5rem; height:2.5rem; border-radius:50%; object-fit:cover; border:2px solid #ffffff;" />
-                <div style="display:flex; flex-direction:column;">
-                    <div style="display:flex; align-items:center; gap:0.375rem;">
-                        <span class="material-symbols-outlined" style="font-size:16px; color:#0c6b55;">verified</span>
-                        <span style="font-size:13px; font-weight:800; color:#18715b;">@LastScannedStudent.FullName</span>
-                    </div>
-                    <span style="font-size:11px; color:#18715b;">
-                        @LastScannedStudent.StopName • Status: @LastScannedStudent.InOutStatus
-                    </span>
+        <div class="clay-card" style="background:#fffbeb; border:1.5px solid #f59e0b; padding:0.85rem 1rem; border-radius:1.25rem; display:flex; align-items:center; justify-content:space-between; gap:0.75rem;">
+            <div style="display:flex; align-items:center; gap:0.6rem;">
+                <span class="material-symbols-outlined" style="font-size:22px; color:#d97706;">cloud_off</span>
+                <div>
+                    <div style="font-size:12px; font-weight:900; color:#92400e;">Pending Verification (@_pendingOfflineScans.Count queued offline)</div>
+                    <div style="font-size:11px; color:#b45309;">Queued safely without marking confirmed until backend verifies.</div>
                 </div>
             </div>
-
-            <span class="clay-badge-mint" style="background:#ffffff; color:#0c6b55; font-size:10px; font-weight:800; padding:0.25rem 0.5rem;">
-                JUST SCANNED
-            </span>
+            <button type="button"
+                    disabled="@_isSyncingOffline"
+                    style="background:#d97706; color:#ffffff; border:none; border-radius:0.75rem; padding:0.5rem 0.85rem; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap;"
+                    @onclick="SyncOfflineScansAsync">
+                @(_isSyncingOffline ? "Syncing..." : "Sync Now")
+            </button>
         </div>
+    }
+
+    <!-- Camera Permission Denied / Hardware Error Banner -->
+    @if (!string.IsNullOrWhiteSpace(_scannerAlertMessage))
+    {
+        <div class="clay-card" style="background:#fef2f2; border:1.5px solid #f87171; padding:0.9rem 1rem; border-radius:1.25rem; display:flex; align-items:flex-start; justify-content:space-between; gap:0.75rem;">
+            <div style="display:flex; align-items:flex-start; gap:0.6rem;">
+                <span class="material-symbols-outlined" style="font-size:22px; color:#b91c1c;">no_photography</span>
+                <div>
+                    <div style="font-size:13px; font-weight:900; color:#991b1b;">Scanner Alert</div>
+                    <div style="font-size:12px; color:#7f1d1d;">@_scannerAlertMessage</div>
+                </div>
+            </div>
+            <button type="button" style="background:none; border:none; color:#991b1b; cursor:pointer;" @onclick="() => _scannerAlertMessage = null">
+                <span class="material-symbols-outlined" style="font-size:18px;">close</span>
+            </button>
+        </div>
+    }
+
+    <!-- Latest Barcode Scan Confirmation or Rejection Card -->
+    @if (_latestScanResult != null)
+    {
+        @if (_latestScanResult.Success)
+        {
+            <div class="clay-card" style="background:linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%); border:2px solid #059669; padding:1rem 1.15rem; border-radius:1.35rem; box-shadow:0 8px 20px rgba(5,150,105,0.18); display:flex; flex-direction:column; gap:0.75rem;">
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                    <div style="display:flex; align-items:center; gap:0.4rem;">
+                        <span class="material-symbols-outlined" style="font-size:20px; color:#065f46;">check_circle</span>
+                        <span style="font-size:12px; font-weight:900; color:#065f46; text-transform:uppercase;">Boarding Confirmed</span>
+                    </div>
+                    <span style="background:#ffffff; color:#065f46; padding:0.2rem 0.55rem; border-radius:999px; font-size:10px; font-weight:900;">
+                        @(_latestScanResult.BoardingStatus ?? "BOARDED")
+                    </span>
+                </div>
+
+                <div style="display:flex; align-items:center; gap:0.75rem;">
+                    @if (!string.IsNullOrWhiteSpace(_latestScanResult.StudentPhotoUrl))
+                    {
+                        <img src="@_latestScanResult.StudentPhotoUrl" alt="@_latestScanResult.StudentName" style="width:3rem; height:3rem; border-radius:0.85rem; object-fit:cover; border:2px solid #ffffff;" />
+                    }
+                    else
+                    {
+                        <div style="width:3rem; height:3rem; border-radius:0.85rem; background:#065f46; color:#ffffff; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:15px;">
+                            @GetInitials(_latestScanResult.StudentName)
+                        </div>
+                    }
+                    <div style="flex:1;">
+                        <div style="font-size:15px; font-weight:900; color:#064e3b;">@_latestScanResult.StudentName</div>
+                        <div style="font-size:12px; font-weight:700; color:#065f46;">
+                            @_latestScanResult.ClassSection • Adm: @_latestScanResult.AdmissionNumber
+                        </div>
+                        <div style="font-size:11px; color:#047857;">
+                            Parent: @_latestScanResult.ParentName • @_latestScanResult.BusNumber
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.4rem; padding-top:0.5rem; border-top:1px solid rgba(6,95,70,0.18); font-size:11px; font-weight:700; color:#065f46;">
+                    <span>Time: @_latestScanResult.ScannedAtUtc.ToLocalTime().ToString("hh:mm:ss tt")</span>
+                    <span>@(_latestScanResult.ParentNotified ? "Parent Notified (Live)" : "Recorded")</span>
+                </div>
+            </div>
+        }
+        else
+        {
+            var isOfflineQueued = _latestScanResult.StatusCode == "NETWORK_OFFLINE";
+            var bg = isOfflineQueued ? "#fffbeb" : "#fef2f2";
+            var border = isOfflineQueued ? "#f59e0b" : "#dc2626";
+            var textMain = isOfflineQueued ? "#92400e" : "#991b1b";
+            <div class="clay-card" style="background:@bg; border:2px solid @border; padding:1rem 1.15rem; border-radius:1.35rem; display:flex; flex-direction:column; gap:0.5rem;">
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                    <div style="display:flex; align-items:center; gap:0.4rem;">
+                        <span class="material-symbols-outlined" style="font-size:20px; color:@border;">@(isOfflineQueued ? "schedule_send" : "error")</span>
+                        <span style="font-size:12px; font-weight:900; color:@textMain; text-transform:uppercase;">@GetReadableFailureTitle(_latestScanResult.StatusCode)</span>
+                    </div>
+                    <span style="background:#ffffff; color:@textMain; padding:0.15rem 0.5rem; border-radius:999px; font-size:10px; font-weight:800;">
+                        @_latestScanResult.StatusCode
+                    </span>
+                </div>
+                <div style="font-size:12px; font-weight:700; color:@textMain;">@_latestScanResult.Message</div>
+                @if (!string.IsNullOrWhiteSpace(_latestScanResult.StudentName))
+                {
+                    <div style="font-size:11px; color:@textMain;">
+                        Student: @_latestScanResult.StudentName (@_latestScanResult.BusNumber) • @_latestScanResult.ScannedAtUtc.ToLocalTime().ToString("hh:mm:ss tt")
+                    </div>
+                }
+            </div>
+        }
     }
 
     <!-- Filter Tabs Pill Row -->
     <div style="display:flex; align-items:center; gap:0.5rem; overflow-x:auto; padding-bottom:0.25rem;">
-        <button class="clay-filter-tab @(SelectedFilter == "CurrentStop" ? "active" : "")"
-                style="padding:0.45rem 0.85rem; border-radius:1rem; font-size:11px; font-weight:800; border:none; cursor:pointer; white-space:nowrap; @(SelectedFilter == "CurrentStop" ? "background:#644bba; color:#ffffff;" : "background:#ffffff; color:#484552;")"
-                @onclick='() => SelectedFilter = "CurrentStop"'>
-            Current Stop
-        </button>
-
         <button class="clay-filter-tab @(SelectedFilter == "All" ? "active" : "")"
                 style="padding:0.45rem 0.85rem; border-radius:1rem; font-size:11px; font-weight:800; border:none; cursor:pointer; white-space:nowrap; @(SelectedFilter == "All" ? "background:#644bba; color:#ffffff;" : "background:#ffffff; color:#484552;")"
                 @onclick='() => SelectedFilter = "All"'>
-            All Students (@Students.Count)
+            All Students (@SummaryTotalCount)
         </button>
 
-        <button class="clay-filter-tab @(SelectedFilter == "Onboard" ? "active" : "")"
-                style="padding:0.45rem 0.85rem; border-radius:1rem; font-size:11px; font-weight:800; border:none; cursor:pointer; white-space:nowrap; @(SelectedFilter == "Onboard" ? "background:#0c6b55; color:#ffffff;" : "background:#ffffff; color:#484552;")"
-                @onclick='() => SelectedFilter = "Onboard"'>
-            Onboard IN (@OnboardCount)
+        <button class="clay-filter-tab @(SelectedFilter == "Boarded" ? "active" : "")"
+                style="padding:0.45rem 0.85rem; border-radius:1rem; font-size:11px; font-weight:800; border:none; cursor:pointer; white-space:nowrap; @(SelectedFilter == "Boarded" ? "background:#0c6b55; color:#ffffff;" : "background:#ffffff; color:#484552;")"
+                @onclick='() => SelectedFilter = "Boarded"'>
+            Boarded (@SummaryBoardedCount)
         </button>
 
-        <button class="clay-filter-tab @(SelectedFilter == "Deboarded" ? "active" : "")"
-                style="padding:0.45rem 0.85rem; border-radius:1rem; font-size:11px; font-weight:800; border:none; cursor:pointer; white-space:nowrap; @(SelectedFilter == "Deboarded" ? "background:#644bba; color:#ffffff;" : "background:#ffffff; color:#484552;")"
-                @onclick='() => SelectedFilter = "Deboarded"'>
-            Deboarded OUT (@DeboardedCount)
+        <button class="clay-filter-tab @(SelectedFilter == "NotBoarded" ? "active" : "")"
+                style="padding:0.45rem 0.85rem; border-radius:1rem; font-size:11px; font-weight:800; border:none; cursor:pointer; white-space:nowrap; @(SelectedFilter == "NotBoarded" ? "background:#b45309; color:#ffffff;" : "background:#ffffff; color:#484552;")"
+                @onclick='() => SelectedFilter = "NotBoarded"'>
+            Not Boarded (@SummaryNotBoardedCount)
         </button>
 
-        <button class="clay-filter-tab @(SelectedFilter == "Pending" ? "active" : "")"
-                style="padding:0.45rem 0.85rem; border-radius:1rem; font-size:11px; font-weight:800; border:none; cursor:pointer; white-space:nowrap; @(SelectedFilter == "Pending" ? "background:#cca741; color:#ffffff;" : "background:#ffffff; color:#484552;")"
-                @onclick='() => SelectedFilter = "Pending"'>
-            Pending / Absent
-        </button>
-    </div>
-
-    <!-- Student Cards List -->
-    <div style="display:flex; flex-direction:column; gap:0.75rem;">
-        @foreach (var student in FilteredStudents)
+        @if (_liveRoster == null)
         {
-            <div class="clay-card" style="background:#ffffff; padding:1rem; border-radius:1.25rem; box-shadow:0 6px 16px rgba(24,25,48,0.05); display:flex; flex-direction:column; gap:0.75rem;">
-                <div style="display:flex; align-items:center; justify-content:space-between;">
-                    <div style="display:flex; align-items:center; gap:0.75rem;">
-                        <img src="@student.AvatarUrl"
-                             alt="@student.FullName"
-                             style="width:2.5rem; height:2.5rem; border-radius:50%; object-fit:cover;" />
-                        <div style="display:flex; flex-direction:column;">
-                            <span style="font-size:14px; font-weight:800; color:#181930;">@student.FullName</span>
-                            <span style="font-size:11px; color:#484552;">
-                                @student.Grade • @student.SeatNumber
-                            </span>
-                            <span style="font-size:11px; font-weight:700; color:#644bba; display:flex; align-items:center; gap:2px; margin-top:1px;">
-                                <span class="material-symbols-outlined" style="font-size:14px;">pin_drop</span>
-                                Stop #@student.StopSequence: @student.StopName
-                            </span>
-                        </div>
-                    </div>
-
-                    <!-- Status Badges -->
-                    <div>
-                        @if (student.IsDeboarded)
-                        {
-                            <span style="background:#e7deff; color:#310b87; padding:0.25rem 0.5rem; border-radius:1rem; font-size:10px; font-weight:800; display:flex; align-items:center; gap:2px;">
-                                <span class="material-symbols-outlined" style="font-size:12px;">logout</span>
-                                OUT (Deboarded)
-                            </span>
-                        }
-                        else if (student.IsBoarded)
-                        {
-                            <span style="background:#a1f3d7; color:#18715b; padding:0.25rem 0.5rem; border-radius:1rem; font-size:10px; font-weight:800; display:flex; align-items:center; gap:2px;">
-                                <span class="material-symbols-outlined" style="font-size:12px;">login</span>
-                                IN (On-Bus)
-                            </span>
-                        }
-                        else if (student.IsAbsent)
-                        {
-                            <span style="background:#ffdad6; color:#ba1a1a; padding:0.25rem 0.5rem; border-radius:1rem; font-size:10px; font-weight:800;">
-                                Absent (Excused)
-                            </span>
-                        }
-                        else
-                        {
-                            <span style="background:#ffd66b; color:#241a00; padding:0.25rem 0.5rem; border-radius:1rem; font-size:10px; font-weight:800;">
-                                Pending Scan
-                            </span>
-                        }
-                    </div>
-                </div>
-
-                <!-- Action Cluster: Manual In / Manual Out / Absent -->
-                <div style="display:flex; align-items:center; gap:0.5rem; padding-top:0.5rem; border-top:1px solid #f5f2ff;">
-                    @if (!student.IsBoarded && !student.IsAbsent)
-                    {
-                        <button class="clay-button-solid"
-                                style="flex:1; background:#0c6b55; color:#ffffff; border:none; padding:0.6rem; border-radius:0.75rem; font-size:11px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:0.25rem;"
-                                @onclick="() => ManualCheckIn(student)">
-                            <span class="material-symbols-outlined" style="font-size:15px;">how_to_reg</span>
-                            <span>Check-In (IN)</span>
-                        </button>
-
-                        <button style="flex:1; background:#eeecff; color:#ba1a1a; border:none; padding:0.6rem; border-radius:0.75rem; font-size:11px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:0.25rem;"
-                                @onclick="() => MarkAbsent(student)">
-                            <span class="material-symbols-outlined" style="font-size:15px;">person_off</span>
-                            <span>Mark Absent</span>
-                        </button>
-                    }
-                    else if (student.IsBoarded && !student.IsDeboarded)
-                    {
-                        <button class="clay-button-solid"
-                                style="flex:1; background:#644bba; color:#ffffff; border:none; padding:0.6rem; border-radius:0.75rem; font-size:11px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:0.25rem;"
-                                @onclick="() => ManualDeboard(student)">
-                            <span class="material-symbols-outlined" style="font-size:15px;">door_open</span>
-                            <span>Deboard Student (OUT)</span>
-                        </button>
-
-                        <span style="font-size:11px; color:#0c6b55; font-weight:700; padding:0 0.5rem;">
-                            Boarded @(student.BoardedAt?.ToString("hh:mm tt") ?? "07:42 AM")
-                        </span>
-                    }
-                    else if (student.IsDeboarded)
-                    {
-                        <div style="font-size:11px; color:#310b87; background:#e7deff; padding:0.375rem 0.625rem; border-radius:0.5rem; display:flex; align-items:center; gap:0.375rem; width:100%;">
-                            <span class="material-symbols-outlined" style="font-size:14px; color:#0c6b55;">check_circle</span>
-                            <span>Safely Deboarded at @(student.DeboardedAt?.ToString("hh:mm tt") ?? "08:12 AM") • Stop #@student.StopSequence</span>
-                        </div>
-                    }
-                    else if (student.IsAbsent && !string.IsNullOrEmpty(student.AbsenceReason))
-                    {
-                        <div style="font-size:11px; color:#ba1a1a; background:#ffdad6; padding:0.375rem 0.625rem; border-radius:0.5rem; display:flex; align-items:center; gap:0.375rem; width:100%;">
-                            <span class="material-symbols-outlined" style="font-size:14px;">info</span>
-                            <span>Reason: @student.AbsenceReason</span>
-                        </div>
-                    }
-                </div>
-            </div>
+            <button class="clay-filter-tab @(SelectedFilter == "CurrentStop" ? "active" : "")"
+                    style="padding:0.45rem 0.85rem; border-radius:1rem; font-size:11px; font-weight:800; border:none; cursor:pointer; white-space:nowrap; @(SelectedFilter == "CurrentStop" ? "background:#644bba; color:#ffffff;" : "background:#ffffff; color:#484552;")"
+                    @onclick='() => SelectedFilter = "CurrentStop"'>
+                Current Stop
+            </button>
         }
     </div>
+
+    <!-- Live Student Roster Cards (Backend Authenticated) -->
+    @if (_liveRoster != null)
+    {
+        <div style="display:flex; flex-direction:column; gap:0.75rem;">
+            @foreach (var student in FilteredLiveStudents)
+            {
+                var isBoarded = student.BoardingStatus == "BOARDED";
+                var isDropped = student.BoardingStatus == "DROPPED_OFF";
+                <div class="clay-card" style="background:#ffffff; padding:1rem; border-radius:1.25rem; box-shadow:0 6px 16px rgba(24,25,48,0.05); display:flex; flex-direction:column; gap:0.6rem;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;">
+                        <div style="display:flex; align-items:center; gap:0.75rem;">
+                            @if (!string.IsNullOrWhiteSpace(student.PhotoUrl))
+                            {
+                                <img src="@student.PhotoUrl" alt="@student.FullName" style="width:2.65rem; height:2.65rem; border-radius:50%; object-fit:cover;" />
+                            }
+                            else
+                            {
+                                <div style="width:2.65rem; height:2.65rem; border-radius:50%; background:#eeecff; color:#4338ca; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:13px;">
+                                    @GetInitials(student.FullName)
+                                </div>
+                            }
+                            <div style="display:flex; flex-direction:column;">
+                                <span style="font-size:14px; font-weight:800; color:#181930;">@student.FullName</span>
+                                <span style="font-size:11px; color:#484552;">
+                                    @student.ClassSection • Adm @student.AdmissionNumber
+                                </span>
+                                <span style="font-size:11px; font-weight:700; color:#644bba; display:flex; align-items:center; gap:2px;">
+                                    <span class="material-symbols-outlined" style="font-size:14px;">person</span>
+                                    @student.ParentName (@student.ParentPhone)
+                                </span>
+                            </div>
+                        </div>
+
+                        <div>
+                            @if (isBoarded)
+                            {
+                                <span style="background:#d1fae5; color:#065f46; padding:0.25rem 0.6rem; border-radius:1rem; font-size:10px; font-weight:900; display:inline-flex; align-items:center; gap:3px;">
+                                    <span class="material-symbols-outlined" style="font-size:13px;">check_circle</span>
+                                    BOARDED
+                                </span>
+                            }
+                            else if (isDropped)
+                            {
+                                <span style="background:#e7deff; color:#310b87; padding:0.25rem 0.6rem; border-radius:1rem; font-size:10px; font-weight:900;">
+                                    DROPPED OFF
+                                </span>
+                            }
+                            else
+                            {
+                                <span style="background:#fef3c7; color:#92400e; padding:0.25rem 0.6rem; border-radius:1rem; font-size:10px; font-weight:900;">
+                                    NOT BOARDED
+                                </span>
+                            }
+                        </div>
+                    </div>
+
+                    @if (student.BoardedAtUtc.HasValue)
+                    {
+                        <div style="font-size:11px; color:#065f46; font-weight:700; padding-top:0.45rem; border-top:1px solid #f1f5f9; display:flex; justify-content:space-between;">
+                            <span>Scanned at @student.BoardedAtUtc.Value.ToLocalTime().ToString("hh:mm tt")</span>
+                            <span>Method: @(student.VerificationMethod ?? "Barcode1D")</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div style="font-size:11px; color:#64748b; padding-top:0.45rem; border-top:1px solid #f1f5f9; display:flex; justify-content:space-between;">
+                            <span>@(student.StopName ?? "Assigned Stop") • @(_liveRoster.BusNumber)</span>
+                            <span>Tap Scan Student above</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <!-- Fallback Offline / Demo Manifest Cards -->
+        @if (LastScannedStudent != null)
+        {
+            <div class="clay-card" style="background:#a1f3d7; border:2px solid #85d6bb; padding:0.875rem 1.25rem; border-radius:1.25rem; display:flex; align-items:center; justify-content:space-between;">
+                <div style="display:flex; align-items:center; gap:0.75rem;">
+                    <img src="@LastScannedStudent.AvatarUrl" alt="@LastScannedStudent.FullName" style="width:2.5rem; height:2.5rem; border-radius:50%; object-fit:cover; border:2px solid #ffffff;" />
+                    <div style="display:flex; flex-direction:column;">
+                        <span style="font-size:13px; font-weight:800; color:#18715b;">@LastScannedStudent.FullName</span>
+                        <span style="font-size:11px; color:#18715b;">@LastScannedStudent.StopName • @LastScannedStudent.InOutStatus</span>
+                    </div>
+                </div>
+                <span class="clay-badge-mint" style="background:#ffffff; color:#0c6b55; font-size:10px; font-weight:800; padding:0.25rem 0.5rem;">JUST SCANNED</span>
+            </div>
+        }
+
+        <div style="display:flex; flex-direction:column; gap:0.75rem;">
+            @foreach (var student in FilteredStudents)
+            {
+                <div class="clay-card" style="background:#ffffff; padding:1rem; border-radius:1.25rem; box-shadow:0 6px 16px rgba(24,25,48,0.05); display:flex; flex-direction:column; gap:0.75rem;">
+                    <div style="display:flex; align-items:center; justify-content:space-between;">
+                        <div style="display:flex; align-items:center; gap:0.75rem;">
+                            <img src="@student.AvatarUrl" alt="@student.FullName" style="width:2.5rem; height:2.5rem; border-radius:50%; object-fit:cover;" />
+                            <div style="display:flex; flex-direction:column;">
+                                <span style="font-size:14px; font-weight:800; color:#181930;">@student.FullName</span>
+                                <span style="font-size:11px; color:#484552;">@student.Grade • @student.SeatNumber</span>
+                                <span style="font-size:11px; font-weight:700; color:#644bba; display:flex; align-items:center; gap:2px; margin-top:1px;">
+                                    <span class="material-symbols-outlined" style="font-size:14px;">pin_drop</span>
+                                    Stop #@student.StopSequence: @student.StopName
+                                </span>
+                            </div>
+                        </div>
+
+                        <div>
+                            @if (student.IsDeboarded)
+                            {
+                                <span style="background:#e7deff; color:#310b87; padding:0.25rem 0.5rem; border-radius:1rem; font-size:10px; font-weight:800;">OUT (Deboarded)</span>
+                            }
+                            else if (student.IsBoarded)
+                            {
+                                <span style="background:#a1f3d7; color:#18715b; padding:0.25rem 0.5rem; border-radius:1rem; font-size:10px; font-weight:800;">IN (On-Bus)</span>
+                            }
+                            else if (student.IsAbsent)
+                            {
+                                <span style="background:#ffdad6; color:#ba1a1a; padding:0.25rem 0.5rem; border-radius:1rem; font-size:10px; font-weight:800;">Absent (Excused)</span>
+                            }
+                            else
+                            {
+                                <span style="background:#ffd66b; color:#241a00; padding:0.25rem 0.5rem; border-radius:1rem; font-size:10px; font-weight:800;">Pending Scan</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div style="display:flex; align-items:center; gap:0.5rem; padding-top:0.5rem; border-top:1px solid #f5f2ff;">
+                        @if (!student.IsBoarded && !student.IsAbsent)
+                        {
+                            <button class="clay-button-solid" style="flex:1; background:#0c6b55; color:#ffffff; border:none; padding:0.6rem; border-radius:0.75rem; font-size:11px; font-weight:800; cursor:pointer;" @onclick="() => ManualCheckIn(student)">Check-In (IN)</button>
+                            <button style="flex:1; background:#eeecff; color:#ba1a1a; border:none; padding:0.6rem; border-radius:0.75rem; font-size:11px; font-weight:800; cursor:pointer;" @onclick="() => MarkAbsent(student)">Mark Absent</button>
+                        }
+                        else if (student.IsBoarded && !student.IsDeboarded)
+                        {
+                            <button class="clay-button-solid" style="flex:1; background:#644bba; color:#ffffff; border:none; padding:0.6rem; border-radius:0.75rem; font-size:11px; font-weight:800; cursor:pointer;" @onclick="() => ManualDeboard(student)">Deboard Student (OUT)</button>
+                            <span style="font-size:11px; color:#0c6b55; font-weight:700; padding:0 0.5rem;">Boarded @(student.BoardedAt?.ToString("hh:mm tt") ?? "07:42 AM")</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
 
     <!-- Complete Stop Action Button -->
     <button class="clay-btn-oversized"
@@ -227,31 +398,215 @@
 </div>
 
 @code {
+    private DriverBusRosterDto? _liveRoster;
+    private BarcodeScanResponseDto? _latestScanResult;
+    private List<OfflineBarcodeScanItem> _pendingOfflineScans = new();
+    private string? _scannerAlertMessage;
+    private bool _isScanning;
+    private bool _isSyncingOffline;
+    private bool _showManualEntry;
+    private string _manualTokenInput = string.Empty;
+
     private List<DriverManifestStudentModel> Students { get; set; } = new();
-    private string SelectedFilter { get; set; } = "CurrentStop";
+    private string SelectedFilter { get; set; } = "All";
     private DriverManifestStudentModel? LastScannedStudent { get; set; }
 
-    private int OnboardCount => Students.Count(s => s.IsBoarded && !s.IsDeboarded);
-    private int DeboardedCount => Students.Count(s => s.IsDeboarded);
-    private int PendingCount => Students.Count(s => !s.IsBoarded && !s.IsAbsent);
-    private int TotalCount => Students.Count;
+    private string DisplayBusNumber => _liveRoster?.BusNumber ?? AuthState.CurrentSession?.BusNumber ?? "Bus 01";
+    private int SummaryTotalCount => _liveRoster?.TotalStudents ?? Students.Count;
+    private int SummaryBoardedCount => _liveRoster?.BoardedCount ?? Students.Count(s => s.IsBoarded && !s.IsDeboarded);
+    private int SummaryNotBoardedCount => _liveRoster?.NotBoardedCount ?? Students.Count(s => !s.IsBoarded && !s.IsAbsent);
+    private int BoardingProgressPercent => SummaryTotalCount > 0 ? (int)Math.Round(SummaryBoardedCount * 100.0 / SummaryTotalCount) : 0;
+
+    private IEnumerable<DriverRosterStudentDto> FilteredLiveStudents => _liveRoster == null
+        ? Enumerable.Empty<DriverRosterStudentDto>()
+        : SelectedFilter switch
+        {
+            "Boarded" => _liveRoster.Students.Where(s => s.BoardingStatus == "BOARDED"),
+            "NotBoarded" => _liveRoster.Students.Where(s => s.BoardingStatus != "BOARDED"),
+            _ => _liveRoster.Students
+        };
 
     private IEnumerable<DriverManifestStudentModel> FilteredStudents => SelectedFilter switch
     {
         "CurrentStop" => Students.Where(s => s.StopSequence == (AuthState.CurrentShift == "Morning" ? 4 : 5)),
-        "Onboard" => Students.Where(s => s.IsBoarded && !s.IsDeboarded),
-        "Deboarded" => Students.Where(s => s.IsDeboarded),
-        "Pending" => Students.Where(s => !s.IsBoarded || s.IsAbsent),
+        "Boarded" => Students.Where(s => s.IsBoarded && !s.IsDeboarded),
+        "NotBoarded" => Students.Where(s => !s.IsBoarded || s.IsAbsent),
         _ => Students
     };
 
     protected override async Task OnInitializedAsync()
     {
-        var tripId = AuthState.ActiveTripId ?? Guid.Parse("33333333-3333-3333-3333-333333333333");
-        Students = await DriverApi.GetStudentManifestAsync(tripId, AuthState.CurrentShift);
-        LastScannedStudent = Students.FirstOrDefault(s => s.IsBoarded);
+        _pendingOfflineScans = await OfflineQueue.GetPendingAsync();
+        await RefreshLiveRosterAsync();
+
+        if (_liveRoster == null)
+        {
+            SelectedFilter = "CurrentStop";
+            var tripId = AuthState.ActiveTripId ?? Guid.Parse("33333333-3333-3333-3333-333333333333");
+            Students = await DriverApi.GetStudentManifestAsync(tripId, AuthState.CurrentShift);
+            LastScannedStudent = Students.FirstOrDefault(s => s.IsBoarded);
+        }
 
         TrackingHub.OnStudentBoardedViaRfid += HandleRfidTap;
+    }
+
+    private async Task RefreshLiveRosterAsync()
+    {
+        var token = AuthState.CurrentSession?.AccessToken ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(token) && !token.StartsWith("demo-", StringComparison.OrdinalIgnoreCase))
+        {
+            _liveRoster = await DriverApi.GetLiveBusRosterAsync();
+        }
+    }
+
+    private async Task LaunchBarcodeScannerAsync()
+    {
+        if (_isScanning) return;
+        _isScanning = true;
+        _scannerAlertMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var capture = await ScannerService.ScanStudentBarcodeAsync();
+            if (capture.Cancelled)
+                return;
+
+            if (!capture.Success || string.IsNullOrWhiteSpace(capture.BarcodeToken))
+            {
+                _scannerAlertMessage = capture.ErrorMessage ?? "No barcode detected.";
+                await PlayFeedbackToneAsync(false);
+                return;
+            }
+
+            await ProcessScannedTokenAsync(capture.BarcodeToken, capture.Latitude, capture.Longitude, capture.DeviceId);
+        }
+        finally
+        {
+            _isScanning = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SubmitManualTokenAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_manualTokenInput))
+            return;
+
+        var loc = await ScannerService.CaptureLocationAndDeviceAsync();
+        await ProcessScannedTokenAsync(_manualTokenInput.Trim(), loc.Latitude, loc.Longitude, loc.DeviceId);
+        _manualTokenInput = string.Empty;
+    }
+
+    private async Task ProcessScannedTokenAsync(string barcodeToken, decimal? latitude, decimal? longitude, string deviceId)
+    {
+        var capturedUtc = DateTimeOffset.UtcNow;
+        var req = new BarcodeScanRequest(
+            BarcodeToken: barcodeToken,
+            Latitude: latitude,
+            Longitude: longitude,
+            DeviceId: deviceId,
+            EventType: "BOARDING",
+            ClientCapturedAtUtc: capturedUtc);
+
+        var response = await DriverApi.ScanStudentBarcodeAsync(req);
+        if (response == null)
+            return;
+
+        if (response.StatusCode == "NETWORK_OFFLINE")
+        {
+            await OfflineQueue.EnqueueAsync(new OfflineBarcodeScanItem(
+                LocalScanId: Guid.NewGuid().ToString("N"),
+                BarcodeToken: barcodeToken,
+                Latitude: latitude,
+                Longitude: longitude,
+                DeviceId: deviceId,
+                EventType: "BOARDING",
+                ClientCapturedAtUtc: capturedUtc));
+            _pendingOfflineScans = await OfflineQueue.GetPendingAsync();
+            _latestScanResult = response;
+            await PlayFeedbackToneAsync(false);
+            NotificationService.ShowToast("Offline Queue", "Scan saved locally as Pending Verification.", "Info");
+            return;
+        }
+
+        _latestScanResult = response;
+        if (response.Success)
+        {
+            await PlayFeedbackToneAsync(true);
+            NotificationService.ShowToast("Boarded", $"{response.StudentName} recorded on {response.BusNumber}.", "Success");
+            await RefreshLiveRosterAsync();
+        }
+        else
+        {
+            await PlayFeedbackToneAsync(false);
+            NotificationService.ShowToast("Scan Rejected", response.Message, "Warning");
+        }
+    }
+
+    private async Task SyncOfflineScansAsync()
+    {
+        if (_isSyncingOffline || _pendingOfflineScans.Count == 0) return;
+        _isSyncingOffline = true;
+        StateHasChanged();
+
+        try
+        {
+            var results = await DriverApi.SyncOfflineBarcodeScansAsync(new OfflineBarcodeSyncRequest(_pendingOfflineScans));
+            if (results.Count > 0)
+            {
+                var syncedIds = results
+                    .Where(r => !string.IsNullOrWhiteSpace(r.LocalScanId))
+                    .Select(r => r.LocalScanId!);
+                await OfflineQueue.RemoveByIdsAsync(syncedIds);
+                _pendingOfflineScans = await OfflineQueue.GetPendingAsync();
+                _latestScanResult = results.LastOrDefault();
+                await RefreshLiveRosterAsync();
+                NotificationService.ShowToast("Offline Sync Complete", $"Processed {results.Count} queued scan(s).", "Success");
+            }
+            else
+            {
+                NotificationService.ShowToast("Sync Pending", "Server still unreachable. Queued scans retained.", "Info");
+            }
+        }
+        finally
+        {
+            _isSyncingOffline = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task PlayFeedbackToneAsync(bool isSuccess)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("schoolTrackBarcode.playTone", isSuccess);
+        }
+        catch
+        {
+            // Audio feedback is best-effort
+        }
+    }
+
+    private static string GetReadableFailureTitle(string statusCode) => statusCode switch
+    {
+        "INVALID_BARCODE" => "Invalid Barcode Format",
+        "UNKNOWN_TOKEN" => "Unknown Student Token",
+        "WRONG_BUS" => "Wrong Bus Assignment",
+        "DUPLICATE_BOARDING" => "Duplicate Boarding Prevented",
+        "EXPIRED_OR_REVOKED" => "Token Expired or Revoked",
+        "NETWORK_OFFLINE" => "Pending Verification (Offline)",
+        "RATE_LIMITED" => "Scan Throttled",
+        _ => "Verification Failed"
+    };
+
+    private static string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName)) return "ST";
+        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 1
+            ? parts[0][..1].ToUpperInvariant()
+            : $"{parts[0][..1]}{parts[^1][..1]}".ToUpperInvariant();
     }
 
     private void HandleRfidTap(BoardingNotificationDto notif)
@@ -259,20 +614,11 @@
         var match = Students.FirstOrDefault(s => s.StudentId == notif.StudentId);
         if (match != null)
         {
-            if (AuthState.CurrentShift == "Morning")
-            {
-                match.IsBoarded = true;
-                match.BoardedAt = notif.ScannedAt;
-                match.BoardingMethod = "RfidScan";
-            }
-            else
-            {
-                match.IsDeboarded = true;
-                match.DeboardedAt = notif.ScannedAt;
-                match.DeboardingMethod = "RfidScan";
-            }
-
+            match.IsBoarded = true;
+            match.BoardedAt = notif.ScannedAt;
+            match.BoardingMethod = "BarcodeScan";
             LastScannedStudent = match;
+            InvokeAsync(RefreshLiveRosterAsync);
             InvokeAsync(StateHasChanged);
         }
     }

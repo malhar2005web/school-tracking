@@ -13,7 +13,7 @@
     <div style="display:flex; align-items:center; justify-content:space-between;">
         <div>
             <h1 style="font-size:20px; font-weight:800; color:#181930; margin:0; line-height:1.2;">
-                @(AuthState.CurrentShift == "Morning" ? "Good Morning" : "Good Afternoon"), Sarah!
+                @(AuthState.CurrentShift == "Morning" ? "Good Morning" : "Good Afternoon"), @(AuthState.CurrentSession?.FullName?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Parent")!
             </h1>
             <div style="font-size:13px; color:#484552; display:flex; align-items:center; gap:0.35rem; margin-top:2px;">
                 <span style="width:8px; height:8px; border-radius:50%; background:#0c6b55; display:inline-block;"></span>
@@ -51,8 +51,15 @@
             {
                 var isSelected = ActiveChild?.StudentId == child.StudentId;
                 <button style="border:none; cursor:pointer; padding:0.4rem 0.85rem; border-radius:9999px; font-size:12px; font-weight:700; display:flex; align-items:center; gap:0.4rem; transition:all 0.2s; @(isSelected ? "background:#644bba; color:#ffffff; box-shadow:0 3px 8px rgba(100,75,186,0.25);" : "background:#eeecff; color:#484552;")" @onclick="() => SelectChild(child.StudentId)">
-                    <img src="@child.AvatarUrl" style="width:1.25rem; height:1.25rem; border-radius:50%; object-fit:cover;" />
-                    <span>@child.FullName</span>
+                    @if (!string.IsNullOrWhiteSpace(child.AvatarUrl))
+                    {
+                        <img src="@child.AvatarUrl" style="width:1.25rem; height:1.25rem; border-radius:50%; object-fit:cover;" />
+                    }
+                    else
+                    {
+                        <span style="width:1.25rem; height:1.25rem; border-radius:50%; background:rgba(255,255,255,0.25); display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:900;">@(child.FullName.Length > 0 ? child.FullName[..1] : "S")</span>
+                    }
+                    <span>@child.FullName (@child.BusNumber)</span>
                 </button>
             }
         </div>
@@ -124,7 +131,16 @@
     <div class="clay-card" style="padding:1rem; display:flex; flex-direction:column; gap:0.75rem;">
         <div style="display:flex; align-items:center; justify-content:space-between;">
             <div style="display:flex; align-items:center; gap:0.75rem;">
-                <img src="@(ActiveChild?.AvatarUrl)" style="width:3rem; height:3rem; border-radius:50%; object-fit:cover; border:2px solid #9b83f6;" />
+                @if (!string.IsNullOrWhiteSpace(ActiveChild?.AvatarUrl))
+                {
+                    <img src="@(ActiveChild?.AvatarUrl)" style="width:3rem; height:3rem; border-radius:50%; object-fit:cover; border:2px solid #9b83f6;" />
+                }
+                else
+                {
+                    <div style="width:3rem; height:3rem; border-radius:50%; background:#644bba; color:#ffffff; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:900; border:2px solid #9b83f6;">
+                        @((ActiveChild?.FullName ?? "S").FirstOrDefault())
+                    </div>
+                }
                 <div>
                     <h2 style="font-size:17px; font-weight:800; color:#181930; margin:0;">@(ActiveChild?.FullName ?? "Leo Martinez")</h2>
                     <span style="font-size:12px; color:#484552;">@(ActiveChild?.BusNumber ?? "Bus #14") • @(ActiveChild?.Grade)</span>

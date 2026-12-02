@@ -12,6 +12,7 @@ public static class RateLimitingExtensions
     public const string AuthPolicy = "AuthPolicy";
     public const string HardwarePolicy = "HardwarePolicy";
     public const string GeneralPolicy = "GeneralPolicy";
+    public const string BarcodeScanPolicy = "BarcodeScanPolicy";
 
     public static IServiceCollection AddSchoolTrackRateLimiting(this IServiceCollection services)
     {
@@ -79,6 +80,23 @@ public static class RateLimitingExtensions
                     ReplenishmentPeriod = TimeSpan.FromMinutes(1),
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                     QueueLimit = 10
+                });
+            });
+
+            // 4. Barcode scanner policy: Strict per-driver/IP sliding window (40 scans/min)
+            options.AddPolicy(BarcodeScanPolicy, httpContext =>
+            {
+                var key = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                    ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                    ?? "unknown";
+
+                return RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = 40,
+                    Window = TimeSpan.FromMinutes(1),
+                    SegmentsPerWindow = 4,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    QueueLimit = 2
                 });
             });
         });

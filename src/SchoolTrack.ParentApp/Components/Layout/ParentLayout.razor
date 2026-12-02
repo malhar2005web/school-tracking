@@ -1,8 +1,10 @@
 @inherits LayoutComponentBase
 @inject NavigationManager Navigation
 @inject ParentAuthState AuthState
+@inject IParentApiClient ParentApi
 @inject IParentNotificationService NotificationService
 @inject ParentTrackingHubService TrackingHub
+@inject SchoolTrack.Shared.Configuration.BackendEndpointState EndpointState
 @implements IDisposable
 
 <div style="min-height:100vh; background:#fbf8ff; display:flex; flex-direction:column; position:relative;">
@@ -119,14 +121,26 @@
                 </div>
 
                 <div style="display:flex; flex-direction:column; gap:0.75rem; max-height:50vh; overflow-y:auto;">
-                    <div style="padding:0.75rem; border-radius:1rem; background:#e8f8f3; display:flex; gap:0.75rem; align-items:flex-start;">
-                        <span class="material-symbols-outlined" style="color:#0c6b55; font-size:22px;">check_circle</span>
-                        <div>
-                            <div style="font-size:13px; font-weight:700; color:#181930;">Morning Route In Transit</div>
-                            <p style="font-size:12px; color:#484552; margin:2px 0 0 0;">Bus #14 is approaching your designated pickup point.</p>
-                            <span style="font-size:10px; color:#797584;">Just now</span>
+                    @if (_notifications.Count == 0)
+                    {
+                        <div style="padding:1rem; text-align:center; color:#484552; font-size:12px;">
+                            No boarding notifications yet.
                         </div>
-                    </div>
+                    }
+                    else
+                    {
+                        @foreach (var n in _notifications)
+                        {
+                            <div style="padding:0.75rem; border-radius:1rem; background:@(n.IsRead ? "#fbf8ff" : "#e8f8f3"); border:1px solid @(n.IsRead ? "#e1e0ff" : "#a1f3d7"); display:flex; gap:0.75rem; align-items:flex-start;">
+                                <span class="material-symbols-outlined" style="color:#0c6b55; font-size:22px;">@(n.Type == "Boarding" ? "directions_bus" : "notifications")</span>
+                                <div style="flex:1;">
+                                    <div style="font-size:13px; font-weight:700; color:#181930;">@n.Title</div>
+                                    <p style="font-size:12px; color:#484552; margin:2px 0 0 0;">@n.Message</p>
+                                    <span style="font-size:10px; color:#797584;">@n.Timestamp.ToLocalTime().ToString("dd MMM hh:mm tt")</span>
+                                </div>
+                            </div>
+                        }
+                    }
                 </div>
             </div>
         </div>
@@ -135,7 +149,8 @@
 
 @code {
     private bool _showNotificationDrawer = false;
-    private bool HasUnreadNotifications = true;
+    private bool HasUnreadNotifications = false;
+    private List<ParentNotificationModel> _notifications = new();
 
     private string PageTitle
     {
@@ -161,15 +176,42 @@
     {
         AuthState.OnChange += HandleStateChanged;
         NotificationService.OnNotificationReceived += HandleNotification;
+        TrackingHub.OnBoardingNotification += HandleSignalRBoarding;
 
         try
         {
-            await TrackingHub.StartAsync();
+            await TrackingHub.StartAsync(EndpointState.HubUrl);
+        }
+        catch { }
+
+        await LoadNotificationsAsync();
+    }
+
+    private async Task LoadNotificationsAsync()
+    {
+        try
+        {
+            _notifications = await ParentApi.GetNotificationsAsync();
+            HasUnreadNotifications = _notifications.Any(n => !n.IsRead);
         }
         catch { }
     }
 
     private void HandleStateChanged() => InvokeAsync(StateHasChanged);
+
+    private void HandleSignalRBoarding(SchoolTrack.Shared.DTOs.RealTime.BoardingNotificationDto dto)
+    {
+        NotificationService.ShowToast(
+            "Child Boarded Bus",
+            dto.Message,
+            "Boarding",
+            dto.StudentName);
+        _ = InvokeAsync(async () =>
+        {
+            await LoadNotificationsAsync();
+            StateHasChanged();
+        });
+    }
 
     private void HandleNotification(ParentNotificationModel notif)
     {
@@ -177,10 +219,14 @@
         InvokeAsync(StateHasChanged);
     }
 
-    private void ToggleNotificationDrawer()
+    private async Task ToggleNotificationDrawer()
     {
         _showNotificationDrawer = !_showNotificationDrawer;
-        if (!_showNotificationDrawer)
+        if (_showNotificationDrawer)
+        {
+            await LoadNotificationsAsync();
+        }
+        else
         {
             HasUnreadNotifications = false;
         }
@@ -197,6 +243,7 @@
     {
         AuthState.OnChange -= HandleStateChanged;
         NotificationService.OnNotificationReceived -= HandleNotification;
+        TrackingHub.OnBoardingNotification -= HandleSignalRBoarding;
     }
 }
 

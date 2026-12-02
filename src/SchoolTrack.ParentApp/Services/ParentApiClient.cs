@@ -2,7 +2,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using SchoolTrack.ParentApp.Models;
+using SchoolTrack.Shared.Configuration;
 using SchoolTrack.Shared.DTOs.Auth;
+using SchoolTrack.Shared.DTOs.Boarding;
 using SchoolTrack.Shared.DTOs.Devices;
 using SchoolTrack.Shared.DTOs.Trips;
 using SchoolTrack.Shared.Models;
@@ -13,12 +15,14 @@ public class ParentApiClient : IParentApiClient
 {
     private readonly HttpClient _http;
     private readonly ParentAuthState _authState;
+    private readonly BackendEndpointState _endpoint;
     private readonly ILogger<ParentApiClient> _logger;
 
-    public ParentApiClient(HttpClient http, ParentAuthState authState, ILogger<ParentApiClient> logger)
+    public ParentApiClient(HttpClient http, ParentAuthState authState, ILogger<ParentApiClient> logger, BackendEndpointState? endpoint = null)
     {
         _http = http;
         _authState = authState;
+        _endpoint = endpoint ?? new BackendEndpointState("http://localhost:5101/");
         _logger = logger;
     }
 
@@ -105,13 +109,67 @@ public class ParentApiClient : IParentApiClient
     {
         try
         {
-            var res = await _http.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(email, password));
+            var res = await _http.PostAsJsonAsync(_endpoint.BuildUri("/api/v1/auth/login"), new LoginRequest(email, password));
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadFromJsonAsync<ApiResponse<AuthResponse>>();
                 if (body?.Data != null)
                 {
-                    return await LoginWithPhoneAsync("+1 (555) 019-2834", "8421");
+                    var auth = body.Data;
+                    var children = new List<ChildProfileModel>();
+
+                    using var req = new HttpRequestMessage(HttpMethod.Get, _endpoint.BuildUri("/api/v1/parents/children/id-cards"));
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+                    if (auth.User.SchoolId.HasValue)
+                        req.Headers.Add("X-School-Id", auth.User.SchoolId.Value.ToString());
+
+                    var cardsRes = await _http.SendAsync(req);
+                    if (cardsRes.IsSuccessStatusCode)
+                    {
+                        var cardsBody = await cardsRes.Content.ReadFromJsonAsync<ApiResponse<List<StudentIdCardDto>>>();
+                        if (cardsBody?.Data != null)
+                        {
+                            foreach (var card in cardsBody.Data)
+                            {
+                                children.Add(new ChildProfileModel(
+                                    StudentId: card.CardPreviewKey,
+                                    FullName: card.StudentName,
+                                    Grade: card.ClassSection,
+                                    ClassSection: card.ClassSection,
+                                    AdmissionNumber: card.AdmissionNumber,
+                                    SchoolName: card.SchoolName,
+                                    AvatarUrl: card.PhotoUrl ?? string.Empty,
+                                    RfidCardUid: card.PublicBarcodeToken,
+                                    IsRfidCardActive: card.IsActive,
+                                    BusId: Guid.Empty,
+                                    BusNumber: card.BusNumber,
+                                    RouteName: $"{card.BusNumber} Route",
+                                    PrimaryDriverName: card.BusNumber == "Bus 02" ? "Vikram Deshmukh" : "Ramesh Pawar",
+                                    DriverPhoneNumber: card.BusNumber == "Bus 02" ? "+919822090002" : "+919822090001",
+                                    DriverAvatarUrl: string.Empty,
+                                    DriverRating: 4.9,
+                                    MorningPickupStopName: "Assigned Bus Stop",
+                                    MorningPickupTime: "07:45 AM",
+                                    AfternoonDropOffStopName: "Home Stop",
+                                    AfternoonDropOffTime: "03:30 PM",
+                                    IsOnBus: false
+                                ));
+                            }
+                        }
+                    }
+
+                    var session = new ParentSession(
+                        ParentUserId: auth.User.Id,
+                        SchoolId: auth.User.SchoolId ?? Guid.Parse("11111111-1111-1111-1111-111111111111"),
+                        FullName: auth.User.FullName,
+                        Email: auth.User.Email,
+                        PhoneNumber: auth.User.PhoneNumber ?? email,
+                        AccessToken: auth.AccessToken,
+                        ExpiresAtUtc: auth.ExpiresAtUtc,
+                        LinkedChildren: children);
+
+                    _authState.SetSession(session);
+                    return session;
                 }
             }
         }
@@ -441,19 +499,45 @@ public class ParentApiClient : IParentApiClient
 
     public async Task<List<ParentNotificationModel>> GetNotificationsAsync()
     {
-        await Task.Delay(30);
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetFromJsonAsync<ApiResponse<List<ParentNotificationItemDto>>>(_endpoint.BuildUri("/api/v1/parents/notifications"));
+            if (res?.Data != null)
+            {
+                return res.Data.Select(n => new ParentNotificationModel(
+                    n.Id,
+                    n.Title,
+                    n.Message,
+                    n.OccurredAtUtc,
+                    n.EventType == "DROPPING" ? "General" : "Boarding",
+                    n.IsRead,
+                    n.StudentName)).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "API GetNotifications failed; returning demo fallback notifications.");
+        }
+
         return new List<ParentNotificationModel>
         {
             new(Guid.NewGuid(), "Leo Boarded Bus #14", "Leo scanned his RFID card at Oakridge & 5th Ave at 07:42 AM. Bus #14 is on schedule.", DateTimeOffset.UtcNow.AddMinutes(-20), "Boarding", false, "Leo Martinez"),
             new(Guid.NewGuid(), "Traffic Cleared", "Morning traffic cleared on Pine St corridor. ETA updated to 08:05 AM.", DateTimeOffset.UtcNow.AddMinutes(-12), "RouteAlert", false, "Leo Martinez"),
-            new(Guid.NewGuid(), "Safe Arrival Streak", "Leo has reached a 5-day on-time transit streak! 🦉", DateTimeOffset.UtcNow.AddHours(-24), "General", true, "Leo Martinez"),
+            new(Guid.NewGuid(), "Safe Arrival Streak", "Leo has reached a 5-day on-time transit streak!", DateTimeOffset.UtcNow.AddHours(-24), "General", true, "Leo Martinez"),
             new(Guid.NewGuid(), "Spring Schedule Notice", "Daylight savings transit timings take effect next Monday.", DateTimeOffset.UtcNow.AddDays(-2), "General", true, "All Students")
         };
     }
 
     public async Task<bool> MarkNotificationReadAsync(Guid notificationId)
     {
-        await Task.Delay(20);
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsync(_endpoint.BuildUri($"/api/v1/parents/notifications/{notificationId}/read"), null);
+            if (res.IsSuccessStatusCode) return true;
+        }
+        catch { }
         return true;
     }
 
@@ -519,5 +603,45 @@ public class ParentApiClient : IParentApiClient
         };
         _authState.UpdateActiveChildStatus(inOut, isOnBus);
         return true;
+    }
+
+    public async Task<List<StudentIdCardDto>> GetChildrenIdCardsAsync()
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetFromJsonAsync<ApiResponse<List<StudentIdCardDto>>>(_endpoint.BuildUri("/api/v1/parents/children/id-cards"));
+            if (res?.Data != null && res.Data.Count > 0)
+                return res.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "API GetChildrenIdCards failed; falling back to local profile card.");
+        }
+
+        var list = new List<StudentIdCardDto>();
+        foreach (var child in _authState.LinkedChildren)
+        {
+            list.Add(new StudentIdCardDto(
+                CardPreviewKey: child.StudentId,
+                SchoolName: child.SchoolName,
+                SchoolCode: "SPRINGFIELD",
+                StudentName: child.FullName,
+                AdmissionNumber: child.AdmissionNumber,
+                RollNumber: null,
+                ClassSection: child.ClassSection,
+                ParentName: _authState.CurrentSession?.FullName ?? "Parent",
+                ParentPhone: _authState.CurrentSession?.PhoneNumber ?? string.Empty,
+                EmergencyContactPhone: null,
+                BusNumber: child.BusNumber,
+                BusRegistrationNumber: child.BusNumber == "Bus 02" ? "MH12ST0202" : "MH12ST0101",
+                PhotoUrl: child.AvatarUrl,
+                PublicBarcodeToken: child.RfidCardUid,
+                BarcodeFormat: "CODE_128",
+                TokenIssuedAtUtc: DateTimeOffset.UtcNow,
+                TokenExpiresAtUtc: DateTimeOffset.UtcNow.AddYears(2),
+                IsActive: child.IsRfidCardActive));
+        }
+        return list;
     }
 }

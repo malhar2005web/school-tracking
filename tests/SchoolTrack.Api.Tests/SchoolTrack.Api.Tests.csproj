@@ -27,7 +27,9 @@
     <ProjectReference Include="..\..\src\SchoolTrack.Domain\SchoolTrack.Domain.csproj" />
     <ProjectReference Include="..\..\src\SchoolTrack.Shared\SchoolTrack.Shared.csproj" />
     <ProjectReference Include="..\..\src\SchoolTrack.Admin\SchoolTrack.Admin.csproj" />
-    <ProjectReference Include="..\..\src\SchoolTrack.ParentApp\SchoolTrack.ParentApp.csproj" />
+    <ProjectReference Include="..\..\src\SchoolTrack.ParentApp\SchoolTrack.ParentApp.csproj">
+      <Aliases>ParentUnified</Aliases>
+    </ProjectReference>
     <ProjectReference Include="..\..\src\SchoolTrack.DriverApp\SchoolTrack.DriverApp.csproj" />
   </ItemGroup>
 

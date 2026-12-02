@@ -38,6 +38,10 @@ public static class ApiRoutes
         public const string Base = Version1Prefix + "/students";
         public const string Id = "{id:guid}";
         public const string Parents = "{id:guid}/parents";
+        public const string IdCards = "id-cards";
+        public const string StudentIdCard = "{id:guid}/id-card";
+        public const string StudentIdCardSvg = "{id:guid}/id-card/svg";
+        public const string RotateBarcode = "{id:guid}/rotate-barcode";
     }
 
     public static class Parents
@@ -45,6 +49,18 @@ public static class ApiRoutes
         public const string Base = Version1Prefix + "/parents";
         public const string Id = "{id:guid}";
         public const string LinkStudent = "{id:guid}/students";
+        public const string Notifications = "notifications";
+        public const string MarkNotificationRead = "notifications/{notificationId:guid}/read";
+        public const string ChildrenIdCards = "children/id-cards";
+    }
+
+    public static class Boarding
+    {
+        public const string Base = Version1Prefix + "/boarding";
+        public const string ScanBarcode = "scan-barcode";
+        public const string SyncOffline = "sync-offline";
+        public const string DriverRoster = "driver-roster";
+        public const string AuditLogs = "audit-logs";
     }
 
     public static class Drivers

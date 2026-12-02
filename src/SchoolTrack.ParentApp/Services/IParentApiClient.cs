@@ -1,4 +1,5 @@
 using SchoolTrack.ParentApp.Models;
+using SchoolTrack.Shared.DTOs.Boarding;
 
 namespace SchoolTrack.ParentApp.Services;
 
@@ -17,5 +18,6 @@ public interface IParentApiClient
     Task<List<AuthorizedGuardianModel>> GetAuthorizedGuardiansAsync(Guid studentId);
     Task<bool> CloseParentTripAsync(Guid studentId);
     Task<bool> ToggleSimulationChildBoardingStateAsync(Guid studentId, string nextState);
+    Task<List<StudentIdCardDto>> GetChildrenIdCardsAsync();
 }
 

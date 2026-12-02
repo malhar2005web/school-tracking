@@ -73,6 +73,8 @@ public sealed class SchoolTrackDbContext : DbContext, IApplicationDbContext
 
     public DbSet<BoardingEvent> BoardingEvents => Set<BoardingEvent>();
     public DbSet<UnknownCardTap> UnknownCardTaps => Set<UnknownCardTap>();
+    public DbSet<ScanAuditLog> ScanAuditLogs => Set<ScanAuditLog>();
+    public DbSet<ParentNotification> ParentNotifications => Set<ParentNotification>();
 
     /// <summary>
     /// Exposes the active tenant context for query filters in tenant-scoped entities.

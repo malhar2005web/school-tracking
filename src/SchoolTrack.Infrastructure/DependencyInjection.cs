@@ -37,6 +37,7 @@ public static class DependencyInjection
 
         services.Configure<JwtSettings>(configuration.GetSection(JwtSettings.SectionName));
         services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddSingleton<IBarcodeTokenService, BarcodeTokenService>();
 
         services.AddDbContext<SchoolTrackDbContext>(options =>
             options.UseNpgsql(
@@ -49,6 +50,7 @@ public static class DependencyInjection
 
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<SchoolTrackDbContext>());
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<SchoolTrackDbContext>());
+        services.AddScoped<Persistence.Seeding.DemoFamilySeeder>();
 
         return services;
     }

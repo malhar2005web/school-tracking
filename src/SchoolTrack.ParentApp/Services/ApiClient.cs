@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using SchoolTrack.Admin.Models;
+using SchoolTrack.Shared.Configuration;
 using SchoolTrack.Shared.DTOs.Auth;
+using SchoolTrack.Shared.DTOs.Boarding;
 using SchoolTrack.Shared.DTOs.Drivers;
 using SchoolTrack.Shared.DTOs.Fleet;
 using SchoolTrack.Shared.DTOs.Routes;
@@ -18,12 +20,14 @@ public class ApiClient : IApiClient
 {
     private readonly HttpClient _http;
     private readonly AdminAuthStateProvider _authState;
+    private readonly BackendEndpointState _endpoint;
     private readonly ILogger<ApiClient> _logger;
 
-    public ApiClient(HttpClient http, AdminAuthStateProvider authState, ILogger<ApiClient> logger)
+    public ApiClient(HttpClient http, AdminAuthStateProvider authState, ILogger<ApiClient> logger, BackendEndpointState? endpoint = null)
     {
         _http = http;
         _authState = authState;
+        _endpoint = endpoint ?? new BackendEndpointState("http://localhost:5101/");
         _logger = logger;
     }
 
@@ -45,7 +49,7 @@ public class ApiClient : IApiClient
     {
         try
         {
-            var res = await _http.PostAsJsonAsync("/api/v1/auth/login", request);
+            var res = await _http.PostAsJsonAsync(_endpoint.BuildUri("/api/v1/auth/login"), request);
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadFromJsonAsync<ApiResponse<AuthResponse>>();
@@ -269,24 +273,32 @@ public class ApiClient : IApiClient
         try
         {
             ApplyHeaders();
-            var res = await _http.GetFromJsonAsync<ApiResponse<List<StudentDto>>>($"/api/v1/schools/{schoolId}/students");
-            if (res?.Data != null && res.Data.Count > 0) return res.Data;
+            var res = await _http.GetFromJsonAsync<ApiResponse<List<StudentDto>>>(_endpoint.BuildUri("/api/v1/students"));
+            if (res?.Data != null && res.Data.Count > 0)
+            {
+                var live = res.Data;
+                if (!string.IsNullOrWhiteSpace(grade) && grade != "all")
+                    live = live.Where(s => s.ClassName.Contains(grade, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (!string.IsNullOrWhiteSpace(search))
+                {
+                    var q = search.ToLowerInvariant();
+                    live = live.Where(s => s.FirstName.ToLowerInvariant().Contains(q) || s.LastName.ToLowerInvariant().Contains(q) || s.AdmissionNumber.ToLowerInvariant().Contains(q)).ToList();
+                }
+                return live;
+            }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "API GetStudents failed; returning rich mock roster.");
+            _logger.LogWarning(ex, "API GetStudents failed; returning demo family roster.");
         }
 
         var roster = new List<StudentDto>
         {
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 4 - Section A", "ADM-88219", "Leo", "Martinez", null, "+1 (555) 482-1920", "12A", "ST-88219", true),
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 5 - Section B", "ADM-44190", "Maya", "Lin", null, "+1 (555) 391-8841", "04B", "ST-44190", true),
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 2 - Section A", "ADM-10398", "Ethan", "Cole", null, "+1 (555) 728-3319", "08A", "ST-10398", true),
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 3 - Section C", "ADM-55209", "Sophia", "Rossi", null, "+1 (555) 902-8411", "15C", "ST-55209", true),
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 1 - Section A", "ADM-77312", "Aria", "Montgomery", null, "+1 (555) 183-4920", "02A", "ST-77312", true),
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 4 - Section B", "ADM-33821", "Lucas", "Bennett", null, "+1 (555) 662-7714", "11B", "ST-33821", true),
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 5 - Section A", "ADM-99120", "Olivia", "Chen", null, "+1 (555) 832-5501", "07A", "ST-99120", true),
-            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 3 - Section B", "ADM-12845", "Jackson", "Reed", null, "+1 (555) 441-2918", "14B", "ST-12845", true)
+            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 4 - A", "ST-2026-001", "Aarav", "Sharma", null, "+919822011199", "4A", "Bus 01", true),
+            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 2 - B", "ST-2026-002", "Ananya", "Sharma", null, "+919822011199", "4B", "Bus 01", true),
+            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 5 - A", "ST-2026-003", "Rohan", "Patel", null, "+919822022299", "5A", "Bus 01", true),
+            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 3 - A", "ST-2026-004", "Riya", "Patel", null, "+919822022299", "2A", "Bus 02", true),
+            new(Guid.NewGuid(), schoolId, Guid.NewGuid(), "Grade 4 - B", "ST-2026-005", "Aditya", "Kulkarni", null, "+919822033399", "6A", "Bus 01", true)
         };
 
         if (!string.IsNullOrWhiteSpace(grade) && grade != "all")
@@ -582,5 +594,57 @@ public class ApiClient : IApiClient
     {
         _logger.LogInformation("Issued temp RFID card {Serial} for student {StudentId} at school {SchoolId}", cardSerialNumber, studentId, schoolId);
         return await Task.FromResult(true);
+    }
+
+    public async Task<List<StudentIdCardDto>> GetStudentIdCardsAsync()
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetFromJsonAsync<ApiResponse<List<StudentIdCardDto>>>(_endpoint.BuildUri("/api/v1/students/id-cards"));
+            if (res?.Data != null) return res.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "API GetStudentIdCards failed.");
+        }
+
+        return new List<StudentIdCardDto>();
+    }
+
+    public async Task<StudentIdCardDto?> RotateStudentBarcodeAsync(Guid studentId)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsync(_endpoint.BuildUri($"/api/v1/students/{studentId}/rotate-barcode"), null);
+            if (res.IsSuccessStatusCode)
+            {
+                var body = await res.Content.ReadFromJsonAsync<ApiResponse<StudentIdCardDto>>();
+                return body?.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "API RotateStudentBarcode failed.");
+        }
+
+        return null;
+    }
+
+    public async Task<List<BoardingAttendanceAuditDto>> GetBoardingAuditLogsAsync(int take = 50)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetFromJsonAsync<ApiResponse<List<BoardingAttendanceAuditDto>>>(_endpoint.BuildUri($"/api/v1/boarding/audit-logs?take={take}"));
+            if (res?.Data != null) return res.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "API GetBoardingAuditLogs failed.");
+        }
+
+        return new List<BoardingAttendanceAuditDto>();
     }
 }

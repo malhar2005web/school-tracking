@@ -1,10 +1,15 @@
 using SchoolTrack.DriverApp.Models;
+using SchoolTrack.Shared.DTOs.Boarding;
 
 namespace SchoolTrack.DriverApp.Services;
 
 public interface IDriverApiClient
 {
     Task<DriverSession?> LoginAsync(string licenseNumber, string pin);
+    Task<DriverSession?> LoginWithEmailAsync(string email, string password);
+    Task<DriverBusRosterDto?> GetLiveBusRosterAsync();
+    Task<BarcodeScanResponseDto?> ScanStudentBarcodeAsync(BarcodeScanRequest request);
+    Task<List<BarcodeScanResponseDto>> SyncOfflineBarcodeScansAsync(OfflineBarcodeSyncRequest request);
     Task<DriverActiveRouteModel?> GetActiveRouteAsync(Guid busId, string shift = "Morning");
     Task<List<DriverManifestStudentModel>> GetStudentManifestAsync(Guid tripId, string shift = "Morning");
     Task<bool> ManualCheckInStudentAsync(Guid tripId, Guid studentId, string reason);

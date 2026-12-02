@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using SchoolTrack.Api.Extensions;
 using SchoolTrack.Api.Hubs;
 using SchoolTrack.Api.Middleware;
@@ -47,6 +48,25 @@ try
     builder.Services.AddSchoolTrackHealthChecks(builder.Configuration);
 
     var app = builder.Build();
+
+    // Ensure schema migrations and idempotent demo family seed are applied on relational DBs
+    using (var scope = app.Services.CreateScope())
+    {
+        try
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SchoolTrack.Infrastructure.Persistence.Context.SchoolTrackDbContext>();
+            if (db.Database.IsRelational())
+            {
+                await db.Database.MigrateAsync();
+                var seeder = scope.ServiceProvider.GetRequiredService<SchoolTrack.Infrastructure.Persistence.Seeding.DemoFamilySeeder>();
+                await seeder.SeedAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Database migration/seeding skipped or failed during startup.");
+        }
+    }
 
     app.UseExceptionHandler();
     app.UseSchoolTrackSecurityHeaders();
