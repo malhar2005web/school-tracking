@@ -158,11 +158,45 @@ public sealed class ProcessBarcodeScanCommandHandler
         var parentName = ResolvePrimaryParentName(student);
         var classSection = student.Class != null ? $"{student.Class.Grade} - {student.Class.Division}" : "Unassigned";
 
-        // 6. Verify student is assigned to the authenticated driver's bus
-        if (!student.BusId.HasValue || student.BusId.Value != driverBus.Id)
+        var school = await _context.Schools.IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == command.SchoolId, cancellationToken);
+        var serviceDate = BoardingSupportHelpers.ResolveSchoolLocalDate(utcNow, school?.TimeZoneId);
+        var displayShift = BoardingSupportHelpers.FormatDisplayShift(activeTrip.Shift);
+
+        var driverMap = await BoardingSupportHelpers.ResolveBusDriversMapAsync(_context, command.SchoolId, cancellationToken);
+        var usualBusNumber = student.AssignedBus?.BusNumber ?? "Unassigned";
+        var usualDriver = student.BusId.HasValue && driverMap.TryGetValue(student.BusId.Value, out var uContact)
+            ? uContact
+            : new BoardingSupportHelpers.BusDriverContact(Guid.Empty, "Assigned Driver", string.Empty);
+
+        var activeOverride = await BoardingSupportHelpers.GetActiveStopOverrideAsync(
+            _context, command.SchoolId, student.Id, serviceDate, activeTrip.Shift, cancellationToken);
+        var authorizedBusId = activeOverride?.TargetBusId ?? student.BusId;
+
+        var isOverrideActive = activeOverride != null;
+        var overrideTargetBusNumber = activeOverride?.TargetBus?.BusNumber;
+        var overrideStopName = activeOverride?.StopNameSnapshot;
+        var overrideStopNumber = activeOverride?.StopSequenceSnapshot;
+        var overrideLat = activeOverride?.StopLatitudeSnapshot;
+        var overrideLng = activeOverride?.StopLongitudeSnapshot;
+        var overrideReason = activeOverride?.Reason;
+        var overrideNote = BuildOverrideNote(activeOverride, usualBusNumber, usualDriver.DriverName, displayShift);
+
+        // 6. Verify student is authorized for the authenticated driver's bus (either usual bus or active stop-change target bus)
+        if (!authorizedBusId.HasValue || authorizedBusId.Value != driverBus.Id)
         {
-            var assignedBusName = student.AssignedBus?.BusNumber ?? "another bus";
-            var reason = $"{student.FullName} is assigned to {assignedBusName}, not {driverBus.BusNumber}.";
+            var expectedBusName = isOverrideActive && !string.IsNullOrWhiteSpace(overrideTargetBusNumber)
+                ? overrideTargetBusNumber!
+                : (student.AssignedBus?.BusNumber ?? "another bus");
+
+            var expectedBusDriver = authorizedBusId.HasValue && driverMap.TryGetValue(authorizedBusId.Value, out var eContact)
+                ? eContact
+                : usualDriver;
+
+            var reason = isOverrideActive
+                ? $"{student.FullName} (usual {usualBusNumber}) has a parent stop change to {expectedBusName} (Stop #{overrideStopNumber}: {overrideStopName}), not {driverBus.BusNumber}. Coordinate with driver {expectedBusDriver.DriverName} ({expectedBusDriver.DriverPhone})."
+                : $"{student.FullName} is usually on {usualBusNumber}, not {driverBus.BusNumber}. Call {usualBusNumber} driver {usualDriver.DriverName} ({usualDriver.DriverPhone}) to coordinate.";
 
             await WriteAuditLogAsync(command.SchoolId, student.Id, driverBus.Id, driver.Id, activeTrip.Id, tokenHash, tokenHint, eventType,
                 "WRONG_BUS", reason,
@@ -177,7 +211,7 @@ public sealed class ProcessBarcodeScanCommandHandler
                 ClassSection: classSection,
                 AdmissionNumber: student.AdmissionNumber,
                 ParentName: parentName,
-                BusNumber: assignedBusName,
+                BusNumber: expectedBusName,
                 BoardingStatus: "WRONG_BUS",
                 ScannedAtUtc: utcNow,
                 Latitude: command.Latitude,
@@ -185,7 +219,19 @@ public sealed class ProcessBarcodeScanCommandHandler
                 DeviceId: command.DeviceId,
                 ParentNotified: false,
                 NotificationSummary: null,
-                LocalScanId: command.LocalScanId);
+                LocalScanId: command.LocalScanId,
+                UsualBusNumber: usualBusNumber,
+                UsualDriverName: usualDriver.DriverName,
+                UsualDriverPhone: usualDriver.DriverPhone,
+                IsStopOverrideActive: isOverrideActive,
+                OverrideNote: overrideNote,
+                OverrideTargetBusNumber: overrideTargetBusNumber,
+                OverrideStopName: overrideStopName,
+                OverrideStopNumber: overrideStopNumber,
+                OverrideStopLatitude: overrideLat,
+                OverrideStopLongitude: overrideLng,
+                OverrideShift: isOverrideActive ? displayShift : null,
+                OverrideReason: overrideReason);
         }
 
         // 7. Prevent duplicate boarding events for the same trip
@@ -222,13 +268,32 @@ public sealed class ProcessBarcodeScanCommandHandler
                 DeviceId: existingEvent.DeviceId,
                 ParentNotified: false,
                 NotificationSummary: null,
-                LocalScanId: command.LocalScanId);
+                LocalScanId: command.LocalScanId,
+                UsualBusNumber: usualBusNumber,
+                UsualDriverName: usualDriver.DriverName,
+                UsualDriverPhone: usualDriver.DriverPhone,
+                IsStopOverrideActive: isOverrideActive,
+                OverrideNote: overrideNote,
+                OverrideTargetBusNumber: overrideTargetBusNumber,
+                OverrideStopName: overrideStopName,
+                OverrideStopNumber: overrideStopNumber,
+                OverrideStopLatitude: overrideLat,
+                OverrideStopLongitude: overrideLng,
+                OverrideShift: isOverrideActive ? displayShift : null,
+                OverrideReason: overrideReason);
         }
 
         // 8. Record BoardingEvent with authoritative Server Timestamp + GPS + Driver + Bus
         var scanType = eventType == BoardingScanTypes.EventDropping
             ? BoardingScanTypes.DropOff
             : BoardingScanTypes.Boarding;
+
+        var effectiveStopId = activeOverride?.TargetStopId ?? student.AssignedStopId;
+        var eventNotes = isOverrideActive
+            ? $"Stop Override ({usualBusNumber} -> {driverBus.BusNumber}): Stop #{overrideStopNumber} {overrideStopName} ({overrideLat:F4}, {overrideLng:F4})"
+            : (command.ClientCapturedAtUtc.HasValue
+                ? $"Offline sync capture UTC: {command.ClientCapturedAtUtc:O}"
+                : "Barcode ID scan verified");
 
         var boardingEvent = new BoardingEvent
         {
@@ -238,7 +303,7 @@ public sealed class ProcessBarcodeScanCommandHandler
             StudentId = student.Id,
             RfidCardId = null,
             RfidDeviceId = null,
-            RouteStopId = student.AssignedStopId,
+            RouteStopId = effectiveStopId,
             BusId = driverBus.Id,
             DriverId = driver.Id,
             ScanType = scanType,
@@ -251,9 +316,7 @@ public sealed class ProcessBarcodeScanCommandHandler
             ScannedAt = utcNow,
             RecordedAt = utcNow,
             IsManualOverride = false,
-            Notes = command.ClientCapturedAtUtc.HasValue
-                ? $"Offline sync capture UTC: {command.ClientCapturedAtUtc:O}"
-                : "Barcode ID scan verified"
+            Notes = eventNotes
         };
 
         _context.BoardingEvents.Add(boardingEvent);
@@ -270,7 +333,7 @@ public sealed class ProcessBarcodeScanCommandHandler
             TokenHint = tokenHint,
             EventType = eventType,
             ScanStatus = BoardingScanTypes.StatusConfirmed,
-            FailureReason = null,
+            FailureReason = isOverrideActive ? $"Authorized stop override via {driverBus.BusNumber}" : null,
             Latitude = command.Latitude,
             Longitude = command.Longitude,
             DeviceId = boardingEvent.DeviceId,
@@ -279,13 +342,12 @@ public sealed class ProcessBarcodeScanCommandHandler
         });
 
         // 9. Create & dispatch Parent Notifications for all linked parents
-        var school = await _context.Schools.IgnoreQueryFilters()
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Id == command.SchoolId, cancellationToken);
         var localTimeFormatted = FormatLocalTime(utcNow, school?.TimeZoneId);
-        var locationLabel = command.Latitude.HasValue && command.Longitude.HasValue
-            ? $"GPS ({command.Latitude.Value:F4}, {command.Longitude.Value:F4})"
-            : null;
+        var locationLabel = isOverrideActive
+            ? $"Stop #{overrideStopNumber} • {overrideStopName} ({overrideLat:F4}, {overrideLng:F4})"
+            : (command.Latitude.HasValue && command.Longitude.HasValue
+                ? $"GPS ({command.Latitude.Value:F4}, {command.Longitude.Value:F4})"
+                : null);
         var actionVerb = eventType == BoardingScanTypes.EventDropping ? "dropped off from" : "boarded";
         var notifMessage = locationLabel != null
             ? $"Your child {student.FullName} has {actionVerb} {driverBus.BusNumber} at {localTimeFormatted} ({locationLabel})."
@@ -335,7 +397,7 @@ public sealed class ProcessBarcodeScanCommandHandler
             student.AdmissionNumber,
             classSection,
             scanType,
-            student.AssignedStopId,
+            effectiveStopId,
             locationLabel,
             command.Latitude,
             command.Longitude,
@@ -357,7 +419,9 @@ public sealed class ProcessBarcodeScanCommandHandler
         return new BarcodeScanResponseDto(
             Success: true,
             StatusCode: "BOARDED",
-            Message: $"{student.FullName} verified onboard {driverBus.BusNumber}.",
+            Message: isOverrideActive
+                ? $"{student.FullName} verified onboard {driverBus.BusNumber} (Stop #{overrideStopNumber}: {overrideStopName})."
+                : $"{student.FullName} verified onboard {driverBus.BusNumber}.",
             StudentName: student.FullName,
             StudentPhotoUrl: student.PhotoUrl,
             ClassSection: classSection,
@@ -371,7 +435,19 @@ public sealed class ProcessBarcodeScanCommandHandler
             DeviceId: boardingEvent.DeviceId,
             ParentNotified: parentUserIds.Count > 0,
             NotificationSummary: parentUserIds.Count > 0 ? notifMessage : "No parent linked",
-            LocalScanId: command.LocalScanId);
+            LocalScanId: command.LocalScanId,
+            UsualBusNumber: usualBusNumber,
+            UsualDriverName: usualDriver.DriverName,
+            UsualDriverPhone: usualDriver.DriverPhone,
+            IsStopOverrideActive: isOverrideActive,
+            OverrideNote: overrideNote,
+            OverrideTargetBusNumber: overrideTargetBusNumber,
+            OverrideStopName: overrideStopName,
+            OverrideStopNumber: overrideStopNumber,
+            OverrideStopLatitude: overrideLat,
+            OverrideStopLongitude: overrideLng,
+            OverrideShift: isOverrideActive ? displayShift : null,
+            OverrideReason: overrideReason);
     }
 
     private async Task<Bus?> ResolveDriverBusAsync(Guid schoolId, Guid driverId, CancellationToken cancellationToken)
@@ -499,28 +575,26 @@ public sealed class ProcessBarcodeScanCommandHandler
 
     private static string FormatLocalTime(DateTimeOffset utcTime, string? timeZoneId)
     {
-        if (!string.IsNullOrWhiteSpace(timeZoneId))
-        {
-            try
-            {
-                var tz = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-                return TimeZoneInfo.ConvertTime(utcTime, tz).ToString("hh:mm tt", CultureInfo.InvariantCulture);
-            }
-            catch
-            {
-                // Fall back to IST / UTC
-            }
-        }
+        var tz = BoardingSupportHelpers.ResolveTimeZone(timeZoneId);
+        return TimeZoneInfo.ConvertTime(utcTime, tz).ToString("hh:mm tt", CultureInfo.InvariantCulture);
+    }
 
-        try
-        {
-            var ist = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
-            return TimeZoneInfo.ConvertTime(utcTime, ist).ToString("hh:mm tt", CultureInfo.InvariantCulture);
-        }
-        catch
-        {
-            return utcTime.ToString("hh:mm tt 'UTC'", CultureInfo.InvariantCulture);
-        }
+    private static string? BuildOverrideNote(
+        StudentStopOverride? activeOverride,
+        string usualBusNumber,
+        string usualDriverName,
+        string displayShift)
+    {
+        if (activeOverride == null)
+            return null;
+
+        var targetBus = activeOverride.TargetBus?.BusNumber ?? "Alternate Bus";
+        var isCrossBus = activeOverride.OriginalBusId != activeOverride.TargetBusId;
+        var prefix = isCrossBus
+            ? $"{displayShift} Bus Change ({usualBusNumber} -> {targetBus})"
+            : $"{displayShift} Stop Change ({targetBus})";
+
+        return $"{prefix}: Pick/Drop at Stop #{activeOverride.StopSequenceSnapshot} • {activeOverride.StopNameSnapshot} ({activeOverride.StopLatitudeSnapshot:F4}, {activeOverride.StopLongitudeSnapshot:F4}) • Usual driver: {usualDriverName}";
     }
 }
 
@@ -605,13 +679,47 @@ public sealed class GetDriverBusRosterQueryHandler
             .OrderByDescending(t => t.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
-        // Strictly return ONLY students assigned to this authenticated driver's bus
+        var school = await _context.Schools.IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == query.SchoolId, cancellationToken);
+        var serviceDate = BoardingSupportHelpers.ResolveSchoolLocalDate(utcNow, school?.TimeZoneId);
+        var normalizedShift = BoardingSupportHelpers.NormalizeShift(activeTrip?.Shift);
+        var displayShift = BoardingSupportHelpers.FormatDisplayShift(normalizedShift);
+
+        var driverMap = await BoardingSupportHelpers.ResolveBusDriversMapAsync(_context, query.SchoolId, cancellationToken);
+
+        var activeOverrides = await _context.StudentStopOverrides
+            .IgnoreQueryFilters()
+            .Include(o => o.OriginalBus)
+            .Include(o => o.TargetBus)
+            .Where(o => o.SchoolId == query.SchoolId &&
+                        o.ServiceDate == serviceDate &&
+                        o.Shift == normalizedShift &&
+                        o.IsActive)
+            .OrderByDescending(o => o.CreatedAt)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        var overrideByStudentId = activeOverrides
+            .GroupBy(o => o.StudentId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var transferredInIds = activeOverrides
+            .Where(o => o.TargetBusId == bus.Id && o.OriginalBusId != bus.Id)
+            .Select(o => o.StudentId)
+            .Distinct()
+            .ToList();
+
+        // Include students usually on this bus PLUS students transferred onto this bus today via parent stop change
         var students = await _context.Students
             .IgnoreQueryFilters()
             .Include(s => s.Class)
+            .Include(s => s.AssignedBus)
             .Include(s => s.PrimaryParent).ThenInclude(p => p!.User)
             .Include(s => s.ParentLinks).ThenInclude(pl => pl.Parent)
-            .Where(s => s.SchoolId == query.SchoolId && s.BusId == bus.Id && s.IsActive)
+            .Where(s => s.SchoolId == query.SchoolId &&
+                        s.IsActive &&
+                        (s.BusId == bus.Id || transferredInIds.Contains(s.Id)))
             .OrderBy(s => s.RollNumber).ThenBy(s => s.FirstName)
             .AsNoTracking()
             .ToListAsync(cancellationToken);
@@ -632,22 +740,37 @@ public sealed class GetDriverBusRosterQueryHandler
             : new List<BoardingEvent>();
 
         var rosterStudents = new List<DriverRosterStudentDto>(students.Count);
+        int expectedOnBusCount = 0;
         int boardedCount = 0;
 
         foreach (var s in students)
         {
+            overrideByStudentId.TryGetValue(s.Id, out var activeOverride);
+            var isTransferIn = activeOverride != null && activeOverride.TargetBusId == bus.Id && s.BusId != bus.Id;
+            var isTransferredOut = activeOverride != null && s.BusId == bus.Id && activeOverride.TargetBusId != bus.Id;
+            var isSameBusStopChange = activeOverride != null && activeOverride.TargetBusId == bus.Id && s.BusId == bus.Id;
+
             var latestForStudent = confirmedEvents.FirstOrDefault(e => e.StudentId == s.Id);
-            string boardingStatus = "NOT_BOARDED";
-            if (latestForStudent != null)
+            string boardingStatus;
+            if (isTransferredOut)
             {
-                if (latestForStudent.EventType == BoardingScanTypes.EventDropping || latestForStudent.ScanType == BoardingScanTypes.DropOff)
+                boardingStatus = "TRANSFERRED";
+            }
+            else
+            {
+                expectedOnBusCount++;
+                boardingStatus = "NOT_BOARDED";
+                if (latestForStudent != null)
                 {
-                    boardingStatus = "DROPPED_OFF";
-                }
-                else
-                {
-                    boardingStatus = "BOARDED";
-                    boardedCount++;
+                    if (latestForStudent.EventType == BoardingScanTypes.EventDropping || latestForStudent.ScanType == BoardingScanTypes.DropOff)
+                    {
+                        boardingStatus = "DROPPED_OFF";
+                    }
+                    else
+                    {
+                        boardingStatus = "BOARDED";
+                        boardedCount++;
+                    }
                 }
             }
 
@@ -655,6 +778,36 @@ public sealed class GetDriverBusRosterQueryHandler
             var stop = s.AssignedStopId.HasValue && stopLookup.TryGetValue(s.AssignedStopId.Value, out var foundStop)
                 ? foundStop
                 : null;
+
+            var effectiveStopName = activeOverride?.StopNameSnapshot ?? stop?.StopName ?? "Assigned Bus Stop";
+            var effectiveStopSeq = activeOverride?.StopSequenceSnapshot ?? stop?.SequenceOrder ?? 1;
+            decimal? effectiveStopLat = activeOverride?.StopLatitudeSnapshot ?? stop?.Latitude;
+            decimal? effectiveStopLng = activeOverride?.StopLongitudeSnapshot ?? stop?.Longitude;
+
+            var usualBusNumber = s.AssignedBus?.BusNumber ?? activeOverride?.OriginalBus?.BusNumber ?? bus.BusNumber;
+            BoardingSupportHelpers.BusDriverContact? usualDriverContact = null;
+            if (s.BusId.HasValue && driverMap.TryGetValue(s.BusId.Value, out var udc))
+                usualDriverContact = udc;
+            else if (activeOverride != null && driverMap.TryGetValue(activeOverride.OriginalBusId, out var oudc))
+                usualDriverContact = oudc;
+
+            BoardingSupportHelpers.BusDriverContact? targetDriverContact = null;
+            if (activeOverride != null && driverMap.TryGetValue(activeOverride.TargetBusId, out var tdc))
+                targetDriverContact = tdc;
+
+            string? stopOverrideNote = null;
+            if (isTransferIn && activeOverride != null)
+            {
+                stopOverrideNote = $"Parent stop change ({usualBusNumber} -> {bus.BusNumber}): Pick/Drop at Stop #{effectiveStopSeq} • {effectiveStopName} ({effectiveStopLat:F4}, {effectiveStopLng:F4})";
+            }
+            else if (isTransferredOut && activeOverride != null)
+            {
+                stopOverrideNote = $"Parent moved to {activeOverride.TargetBus?.BusNumber ?? "another bus"} for {displayShift} (Stop #{effectiveStopSeq} • {effectiveStopName})";
+            }
+            else if (isSameBusStopChange && activeOverride != null)
+            {
+                stopOverrideNote = $"{displayShift} Stop Changed: Stop #{effectiveStopSeq} • {effectiveStopName} ({effectiveStopLat:F4}, {effectiveStopLng:F4})";
+            }
 
             rosterStudents.Add(new DriverRosterStudentDto(
                 AdmissionNumber: s.AdmissionNumber,
@@ -666,13 +819,24 @@ public sealed class GetDriverBusRosterQueryHandler
                 ParentPhone: parent?.PrimaryPhone ?? s.EmergencyContactPhone ?? string.Empty,
                 EmergencyContactPhone: s.EmergencyContactPhone,
                 SeatNumber: s.SeatNumber,
-                StopName: stop?.StopName ?? "Assigned Bus Stop",
-                StopSequence: stop?.SequenceOrder ?? 1,
+                StopName: effectiveStopName,
+                StopSequence: effectiveStopSeq,
                 BoardingStatus: boardingStatus,
                 BoardedAtUtc: latestForStudent?.ScannedAt,
                 BoardingLatitude: latestForStudent?.Latitude,
                 BoardingLongitude: latestForStudent?.Longitude,
-                VerificationMethod: latestForStudent?.VerificationMethod));
+                VerificationMethod: latestForStudent?.VerificationMethod,
+                StopLatitude: effectiveStopLat,
+                StopLongitude: effectiveStopLng,
+                IsTemporaryTransferIn: isTransferIn,
+                IsTransferredOutToday: isTransferredOut,
+                UsualBusNumber: usualBusNumber,
+                UsualDriverName: usualDriverContact?.DriverName,
+                UsualDriverPhone: usualDriverContact?.DriverPhone,
+                TargetBusNumber: activeOverride?.TargetBus?.BusNumber,
+                TargetDriverName: targetDriverContact?.DriverName,
+                TargetDriverPhone: targetDriverContact?.DriverPhone,
+                StopOverrideNote: stopOverrideNote));
         }
 
         return new DriverBusRosterDto(
@@ -681,9 +845,9 @@ public sealed class GetDriverBusRosterQueryHandler
             RouteName: activeTrip?.Route?.Name ?? bus.PrimaryRoute?.Name ?? "Assigned Route",
             DriverName: driver.User?.FullName ?? "Driver",
             Shift: activeTrip?.Shift ?? TripShifts.Morning,
-            TotalStudents: rosterStudents.Count,
+            TotalStudents: expectedOnBusCount,
             BoardedCount: boardedCount,
-            NotBoardedCount: rosterStudents.Count - boardedCount,
+            NotBoardedCount: Math.Max(0, expectedOnBusCount - boardedCount),
             ServerTimeUtc: utcNow,
             Students: rosterStudents);
     }

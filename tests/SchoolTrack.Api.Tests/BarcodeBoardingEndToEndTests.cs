@@ -420,4 +420,125 @@ public sealed class BarcodeBoardingEndToEndTests
         Assert.Equal(2, eveningRoster.BoardedCount);
         Assert.Equal(3, await db.BoardingEvents.IgnoreQueryFilters().CountAsync()); // 1 morning + 2 evening preserved
     }
+
+    [Fact]
+    public async Task WrongBusScan_MixUpShowsFullStudentInfo_UsualBus_AndUsualDriverPhone()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(WrongBusScan_MixUpShowsFullStudentInfo_UsualBus_AndUsualDriverPhone));
+        var broadcaster = new TestTrackingBroadcaster();
+        var cards = await new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime)
+            .HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        var driver1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver1Email);
+        var riyaCard = cards.Single(c => c.StudentName == "Riya Patel"); // Riya is on Bus 02 (Vikram Deshmukh, +919822090002)
+
+        var scanHandler = new ProcessBarcodeScanCommandHandler(
+            db, _barcodeService, _dateTime, broadcaster, NullLogger<ProcessBarcodeScanCommandHandler>.Instance);
+
+        // Bus 01 driver scans Bus 02 student without stop override -> blocked as WRONG_BUS with full info & driver contact
+        var res = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, riyaCard.PublicBarcodeToken,
+            18.52m, 73.85m, "DEV-MIXUP", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        Assert.False(res.Success);
+        Assert.Equal("WRONG_BUS", res.StatusCode);
+        Assert.Equal("Riya Patel", res.StudentName);
+        Assert.Equal("ST-2026-004", res.AdmissionNumber);
+        Assert.Equal("Amit Patel", res.ParentName);
+        Assert.Equal("Bus 02", res.UsualBusNumber);
+        Assert.Equal("Vikram Deshmukh", res.UsualDriverName);
+        Assert.Equal("+919822090002", res.UsualDriverPhone);
+        Assert.False(res.IsStopOverrideActive);
+    }
+
+    [Fact]
+    public async Task ParentStopChange_AcrossDifferentBus_AllowsTargetBusScanWithStopCoords_AndUpdatesBothRosters()
+    {
+        await using var db = await CreateSeededDbAsync(nameof(ParentStopChange_AcrossDifferentBus_AllowsTargetBusScanWithStopCoords_AndUpdatesBothRosters));
+        var broadcaster = new TestTrackingBroadcaster();
+
+        var parent1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Parent1Email);
+        var driver1User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver1Email);
+        var driver2User = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Email == DemoFamilySeeder.DemoCredentials.Driver2Email);
+        var aarav = await db.Students.IgnoreQueryFilters().SingleAsync(s => s.AdmissionNumber == "ST-2026-001"); // Usual: Bus 01
+
+        var cards = await new GetAllStudentIdCardsQueryHandler(db, _barcodeService, _dateTime)
+            .HandleAsync(new GetAllStudentIdCardsQuery(DemoFamilySeeder.DefaultSchoolId));
+        var aaravCard = cards.Single(c => c.StudentName == "Aarav Sharma");
+
+        // 1. Parent fetches school-wide bus stop options and picks Baner Road Stop (#1 on Bus 02)
+        var stopOptions = await new GetParentStopOptionsQueryHandler(db)
+            .HandleAsync(new GetParentStopOptionsQuery(DemoFamilySeeder.DefaultSchoolId));
+
+        Assert.Contains(stopOptions, o => o.BusNumber == "Bus 01");
+        var bus02Stop = stopOptions.Single(o => o.BusNumber == "Bus 02" && o.StopName == "Baner Road Stop");
+
+        var changeResult = await new ChangeStudentStopCommandHandler(db, _dateTime).HandleAsync(
+            new ChangeStudentStopCommand(
+                parent1User.Id,
+                DemoFamilySeeder.DefaultSchoolId,
+                aarav.Id,
+                bus02Stop.StopId,
+                "Morning",
+                "Mother picking up from Baner"));
+
+        Assert.True(changeResult.Success);
+        Assert.True(changeResult.IsCrossBusTransfer);
+        Assert.Equal("Bus 01", changeResult.UsualBusNumber);
+        Assert.Equal("Bus 02", changeResult.TargetBusNumber);
+        Assert.Equal(1, changeResult.StopNumber);
+        Assert.Equal(18.5590000m, changeResult.Latitude);
+        Assert.Equal(73.7868000m, changeResult.Longitude);
+
+        // 2. Driver 2 (Bus 02) scans Aarav -> ALLOWED with full usual info + Stop #, Name & Coordinates note
+        var scanHandler = new ProcessBarcodeScanCommandHandler(
+            db, _barcodeService, _dateTime, broadcaster, NullLogger<ProcessBarcodeScanCommandHandler>.Instance);
+
+        var scanBus2 = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver2User.Id, DemoFamilySeeder.DefaultSchoolId, aaravCard.PublicBarcodeToken,
+            18.559m, 73.786m, "DEV-BUS2", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        Assert.True(scanBus2.Success);
+        Assert.Equal("BOARDED", scanBus2.StatusCode);
+        Assert.Equal("Bus 02", scanBus2.BusNumber);
+        Assert.Equal("Bus 01", scanBus2.UsualBusNumber);
+        Assert.Equal("Ramesh Pawar", scanBus2.UsualDriverName);
+        Assert.Equal("+919822090001", scanBus2.UsualDriverPhone);
+        Assert.True(scanBus2.IsStopOverrideActive);
+        Assert.Equal("Bus 02", scanBus2.OverrideTargetBusNumber);
+        Assert.Equal("Baner Road Stop", scanBus2.OverrideStopName);
+        Assert.Equal(1, scanBus2.OverrideStopNumber);
+        Assert.Equal(18.5590000m, scanBus2.OverrideStopLatitude);
+        Assert.Equal(73.7868000m, scanBus2.OverrideStopLongitude);
+
+        // 3. Scanning Aarav on original Bus 01 now alerts Driver 1 with the active Bus 02 stop override
+        var scanBus1 = await scanHandler.HandleAsync(new ProcessBarcodeScanCommand(
+            driver1User.Id, DemoFamilySeeder.DefaultSchoolId, aaravCard.PublicBarcodeToken,
+            18.515m, 73.816m, "DEV-BUS1", "BOARDING", DateTimeOffset.UtcNow, "127.0.0.1"));
+
+        Assert.False(scanBus1.Success);
+        Assert.Equal("WRONG_BUS", scanBus1.StatusCode);
+        Assert.True(scanBus1.IsStopOverrideActive);
+        Assert.Equal("Bus 02", scanBus1.OverrideTargetBusNumber);
+
+        // 4. Verify both Driver rosters reflect transfer-in on Bus 02 (total=2, boarded=1) and transfer-out on Bus 01 (total=3)
+        var rosterHandler = new GetDriverBusRosterQueryHandler(db, _dateTime);
+        var bus2Roster = await rosterHandler.HandleAsync(new GetDriverBusRosterQuery(driver2User.Id, DemoFamilySeeder.DefaultSchoolId));
+        var bus1Roster = await rosterHandler.HandleAsync(new GetDriverBusRosterQuery(driver1User.Id, DemoFamilySeeder.DefaultSchoolId));
+
+        Assert.Equal(2, bus2Roster.TotalStudents);
+        var aaravOnBus2 = bus2Roster.Students.Single(s => s.AdmissionNumber == "ST-2026-001");
+        Assert.True(aaravOnBus2.IsTemporaryTransferIn);
+        Assert.Equal("BOARDED", aaravOnBus2.BoardingStatus);
+        Assert.Equal(1, aaravOnBus2.StopSequence);
+        Assert.Equal(18.5590000m, aaravOnBus2.StopLatitude);
+        Assert.Equal("+919822090001", aaravOnBus2.UsualDriverPhone);
+
+        Assert.Equal(3, bus1Roster.TotalStudents);
+        var aaravOnBus1 = bus1Roster.Students.Single(s => s.AdmissionNumber == "ST-2026-001");
+        Assert.True(aaravOnBus1.IsTransferredOutToday);
+        Assert.Equal("TRANSFERRED", aaravOnBus1.BoardingStatus);
+        Assert.Equal("Bus 02", aaravOnBus1.TargetBusNumber);
+        Assert.Equal("+919822090002", aaravOnBus1.TargetDriverPhone);
+    }
 }

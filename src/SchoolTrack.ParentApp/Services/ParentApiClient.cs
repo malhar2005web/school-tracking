@@ -644,4 +644,41 @@ public class ParentApiClient : IParentApiClient
         }
         return list;
     }
+
+    public async Task<List<SchoolBusStopOptionDto>> GetStopOptionsAsync()
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetFromJsonAsync<ApiResponse<List<SchoolBusStopOptionDto>>>(_endpoint.BuildUri("/api/v1/parents/stop-options"));
+            if (res?.Data != null)
+                return res.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "GetStopOptionsAsync failed.");
+        }
+
+        return new List<SchoolBusStopOptionDto>();
+    }
+
+    public async Task<ParentStopChangeResponseDto?> ChangeStudentStopAsync(Guid studentId, ParentStopChangeRequest request)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsJsonAsync(_endpoint.BuildUri($"/api/v1/parents/children/{studentId}/change-stop"), request);
+            if (res.IsSuccessStatusCode)
+            {
+                var body = await res.Content.ReadFromJsonAsync<ApiResponse<ParentStopChangeResponseDto>>();
+                return body?.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "ChangeStudentStopAsync failed for {StudentId}", studentId);
+        }
+
+        return null;
+    }
 }

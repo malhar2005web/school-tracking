@@ -62,6 +62,8 @@ public static class DependencyInjection
         services.AddScoped<GetParentsQueryHandler>();
         services.AddScoped<GetParentNotificationsQueryHandler>();
         services.AddScoped<MarkParentNotificationReadCommandHandler>();
+        services.AddScoped<GetParentStopOptionsQueryHandler>();
+        services.AddScoped<ChangeStudentStopCommandHandler>();
 
         // Driver handlers
         services.AddScoped<CreateDriverCommandHandler>();

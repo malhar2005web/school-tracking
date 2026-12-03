@@ -48,7 +48,19 @@ public sealed record BarcodeScanResponseDto(
     string? DeviceId,
     bool ParentNotified,
     string? NotificationSummary,
-    string? LocalScanId = null);
+    string? LocalScanId = null,
+    string? UsualBusNumber = null,
+    string? UsualDriverName = null,
+    string? UsualDriverPhone = null,
+    bool IsStopOverrideActive = false,
+    string? OverrideNote = null,
+    string? OverrideTargetBusNumber = null,
+    string? OverrideStopName = null,
+    int? OverrideStopNumber = null,
+    decimal? OverrideStopLatitude = null,
+    decimal? OverrideStopLongitude = null,
+    string? OverrideShift = null,
+    string? OverrideReason = null);
 
 /// <summary>
 /// Driver roster summary and student attendance items for the driver's assigned bus ONLY.
@@ -77,11 +89,22 @@ public sealed record DriverRosterStudentDto(
     string? SeatNumber,
     string? StopName,
     int StopSequence,
-    string BoardingStatus, // BOARDED, NOT_BOARDED, DROPPED_OFF
+    string BoardingStatus, // BOARDED, NOT_BOARDED, DROPPED_OFF, TRANSFERRED
     DateTimeOffset? BoardedAtUtc,
     decimal? BoardingLatitude,
     decimal? BoardingLongitude,
-    string? VerificationMethod);
+    string? VerificationMethod,
+    decimal? StopLatitude = null,
+    decimal? StopLongitude = null,
+    bool IsTemporaryTransferIn = false,
+    bool IsTransferredOutToday = false,
+    string? UsualBusNumber = null,
+    string? UsualDriverName = null,
+    string? UsualDriverPhone = null,
+    string? TargetBusNumber = null,
+    string? TargetDriverName = null,
+    string? TargetDriverPhone = null,
+    string? StopOverrideNote = null);
 
 /// <summary>
 /// Student ID Card payload containing dynamic linear barcode data (never permanent UUID).
@@ -152,3 +175,40 @@ public sealed record ReachedSchoolResponseDto(
     string Message,
     int ParentsNotifiedCount,
     DriverBusRosterDto FreshRoster);
+
+public sealed record SchoolBusStopOptionDto(
+    Guid BusId,
+    string BusNumber,
+    Guid RouteId,
+    string RouteName,
+    Guid StopId,
+    string StopName,
+    int StopNumber,
+    decimal Latitude,
+    decimal Longitude,
+    int ScheduledOffsetMinutes,
+    string DriverName,
+    string DriverPhone);
+
+public sealed record ParentStopChangeRequest(
+    Guid TargetStopId,
+    string Shift = "Morning",
+    string? Reason = null);
+
+public sealed record ParentStopChangeResponseDto(
+    bool Success,
+    string Message,
+    string StudentName,
+    string UsualBusNumber,
+    string UsualDriverName,
+    string UsualDriverPhone,
+    string TargetBusNumber,
+    string TargetDriverName,
+    string TargetDriverPhone,
+    string StopName,
+    int StopNumber,
+    decimal Latitude,
+    decimal Longitude,
+    string Shift,
+    bool IsCrossBusTransfer,
+    DateTimeOffset UpdatedAtUtc);

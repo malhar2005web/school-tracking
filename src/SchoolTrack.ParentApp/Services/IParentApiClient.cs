@@ -19,5 +19,7 @@ public interface IParentApiClient
     Task<bool> CloseParentTripAsync(Guid studentId);
     Task<bool> ToggleSimulationChildBoardingStateAsync(Guid studentId, string nextState);
     Task<List<StudentIdCardDto>> GetChildrenIdCardsAsync();
+    Task<List<SchoolBusStopOptionDto>> GetStopOptionsAsync();
+    Task<ParentStopChangeResponseDto?> ChangeStudentStopAsync(Guid studentId, ParentStopChangeRequest request);
 }
 

@@ -249,17 +249,10 @@
                         }
                     </div>
 
-                    @if (_trip?.ChildBoardingPhase == "BeforePickup")
-                    {
-                        <button class="clay-btn clay-btn-surface" style="padding:0.2rem 0.5rem; font-size:10px; font-weight:800; color:#644bba; display:flex; align-items:center; gap:3px; height:auto;" type="button" @onclick="OpenUpdateStopModal" title="Change Pickup Stop">
-                            <span class="material-symbols-outlined" style="font-size:13px;">edit_location_alt</span>
-                            <span>Change</span>
-                        </button>
-                    }
-                    else
-                    {
-                        <span class="clay-badge-mint" style="font-size:9px; font-weight:800; padding:1px 6px;">BOARDED</span>
-                    }
+                    <button class="clay-btn clay-btn-surface" style="padding:0.2rem 0.5rem; font-size:10px; font-weight:800; color:#644bba; display:flex; align-items:center; gap:3px; height:auto;" type="button" @onclick="OpenUpdateStopModal" title="Change Pickup / Drop Stop">
+                        <span class="material-symbols-outlined" style="font-size:13px;">edit_location_alt</span>
+                        <span>Change Stop</span>
+                    </button>
                 </div>
 
                 <!-- Content sub-row: Stop Name + ETA / Status -->
@@ -482,45 +475,90 @@
                 </div>
 
                 <p style="font-size:12px; color:#484552; margin:0 0 0.85rem 0; line-height:1.4;">
-                    Running late or need to meet the bus at an alternate point? Choose any upcoming stop along this corridor.
+                    Need an alternate pickup or drop point for today's <strong>@AuthState.CurrentShift</strong> trip? Choose any stop across school buses — if another bus covers that stop, both drivers will be notified automatically.
                 </p>
 
-                <!-- List of Corridor Stops -->
-                <div style="display:flex; flex-direction:column; gap:0.5rem; max-height:36vh; overflow-y:auto; margin-bottom:0.875rem; padding-right:2px;">
-                    @foreach (var stop in _availableCorridorStops)
+                <!-- List of Live Bus Stops Across School Routes -->
+                <div style="display:flex; flex-direction:column; gap:0.5rem; max-height:38vh; overflow-y:auto; margin-bottom:0.875rem; padding-right:2px;">
+                    @if (_isLoadingStopOptions)
                     {
-                        var isSelected = _tempSelectedStopName == stop.Name;
-                        var isCurrentDefault = (ActiveChild?.MorningPickupStopName == stop.Name);
+                        <div style="text-align:center; padding:1rem; font-size:12px; color:#644bba; font-weight:700;">Loading school bus stops...</div>
+                    }
+                    else if (_liveBusStopOptions.Count > 0)
+                    {
+                        @foreach (var stop in _liveBusStopOptions)
+                        {
+                            var isSelected = _selectedStopOptionId == stop.StopId;
+                            var isCrossBus = !string.Equals(stop.BusNumber, ActiveChild?.BusNumber, StringComparison.OrdinalIgnoreCase);
 
-                        <div class="clay-card"
-                             style="padding:0.65rem 0.85rem; border-radius:1rem; cursor:pointer; display:flex; align-items:center; justify-content:space-between; transition:all 0.15s; @(isSelected ? "background:#eeecff; border:1.5px solid #644bba;" : "background:#fbf8ff; border:1px solid rgba(24,25,48,0.05);")"
-                             @onclick="() => _tempSelectedStopName = stop.Name">
-                            <div style="display:flex; align-items:center; gap:0.65rem;">
-                                <div style="width:1.85rem; height:1.85rem; border-radius:50%; background:@(isSelected ? "#644bba" : "#eeecff"); color:@(isSelected ? "#ffffff" : "#644bba"); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; flex-shrink:0;">
-                                    @stop.Sequence
+                            <div class="clay-card"
+                                 style="padding:0.7rem 0.85rem; border-radius:1rem; cursor:pointer; display:flex; align-items:center; justify-content:space-between; transition:all 0.15s; @(isSelected ? "background:#eeecff; border:1.5px solid #644bba;" : "background:#fbf8ff; border:1px solid rgba(24,25,48,0.06);")"
+                                 @onclick="() => SelectLiveStopOption(stop)">
+                                <div style="display:flex; align-items:center; gap:0.65rem;">
+                                    <div style="width:1.9rem; height:1.9rem; border-radius:50%; background:@(isSelected ? "#644bba" : (isCrossBus ? "#fef3c7" : "#eeecff")); color:@(isSelected ? "#ffffff" : (isCrossBus ? "#92400e" : "#644bba")); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:900; flex-shrink:0;">
+                                        #@stop.StopNumber
+                                    </div>
+                                    <div>
+                                        <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
+                                            <span style="font-size:13px; font-weight:800; color:#181930;">@stop.StopName</span>
+                                            <span style="font-size:9px; font-weight:800; padding:1px 6px; border-radius:999px; background:@(isCrossBus ? "#fef3c7" : "#d1fae5"); color:@(isCrossBus ? "#92400e" : "#065f46");">
+                                                @stop.BusNumber @(isCrossBus ? "• CROSS-BUS" : "")
+                                            </span>
+                                        </div>
+                                        <div style="font-size:10px; color:#484552;">
+                                            Route: @stop.RouteName • Driver: @stop.DriverName (@stop.DriverPhone)
+                                        </div>
+                                        <div style="font-size:10px; color:#797584; font-family:monospace;">
+                                            Coords: @stop.Latitude.ToString("F4"), @stop.Longitude.ToString("F4")
+                                        </div>
+                                    </div>
                                 </div>
                                 <div>
-                                    <div style="display:flex; align-items:center; gap:0.35rem;">
-                                        <span style="font-size:13px; font-weight:700; color:#181930;">@stop.Name</span>
-                                        @if (!string.IsNullOrEmpty(stop.AssociatedKid))
-                                        {
-                                            <span class="clay-badge-secondary" style="font-size:8px; padding:1px 5px;">@stop.AssociatedKid</span>
-                                        }
-                                    </div>
-                                    <span style="font-size:11px; color:#797584;">@stop.EtaText • @stop.StatusNote</span>
+                                    @if (isSelected)
+                                    {
+                                        <span class="material-symbols-outlined" style="font-size:20px; color:#644bba;">check_circle</span>
+                                    }
                                 </div>
                             </div>
-                            <div>
-                                @if (isSelected)
-                                {
-                                    <span class="material-symbols-outlined" style="font-size:20px; color:#644bba;">check_circle</span>
-                                }
-                                else if (isCurrentDefault)
-                                {
-                                    <span class="clay-badge-mint" style="font-size:8px; padding:1px 5px;">DEFAULT</span>
-                                }
+                        }
+                    }
+                    else
+                    {
+                        @foreach (var stop in _availableCorridorStops)
+                        {
+                            var isSelected = _tempSelectedStopName == stop.Name;
+                            var isCurrentDefault = (ActiveChild?.MorningPickupStopName == stop.Name);
+
+                            <div class="clay-card"
+                                 style="padding:0.65rem 0.85rem; border-radius:1rem; cursor:pointer; display:flex; align-items:center; justify-content:space-between; transition:all 0.15s; @(isSelected ? "background:#eeecff; border:1.5px solid #644bba;" : "background:#fbf8ff; border:1px solid rgba(24,25,48,0.05);")"
+                                 @onclick="() => _tempSelectedStopName = stop.Name">
+                                <div style="display:flex; align-items:center; gap:0.65rem;">
+                                    <div style="width:1.85rem; height:1.85rem; border-radius:50%; background:@(isSelected ? "#644bba" : "#eeecff"); color:@(isSelected ? "#ffffff" : "#644bba"); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; flex-shrink:0;">
+                                        @stop.Sequence
+                                    </div>
+                                    <div>
+                                        <div style="display:flex; align-items:center; gap:0.35rem;">
+                                            <span style="font-size:13px; font-weight:700; color:#181930;">@stop.Name</span>
+                                            @if (!string.IsNullOrEmpty(stop.AssociatedKid))
+                                            {
+                                                <span class="clay-badge-secondary" style="font-size:8px; padding:1px 5px;">@stop.AssociatedKid</span>
+                                            }
+                                        </div>
+                                        <span style="font-size:11px; color:#797584;">@stop.EtaText • @stop.StatusNote</span>
+                                    </div>
+                                </div>
+                                <div>
+                                    @if (isSelected)
+                                    {
+                                        <span class="material-symbols-outlined" style="font-size:20px; color:#644bba;">check_circle</span>
+                                    }
+                                    else if (isCurrentDefault)
+                                    {
+                                        <span class="clay-badge-mint" style="font-size:8px; padding:1px 5px;">DEFAULT</span>
+                                    }
+                                </div>
                             </div>
-                        </div>
+                        }
                     }
                 </div>
 
@@ -590,6 +628,9 @@
 
     // Parent Stop Change State
     private bool _stopUpdatedToday = false;
+    private bool _isLoadingStopOptions = false;
+    private List<SchoolTrack.Shared.DTOs.Boarding.SchoolBusStopOptionDto> _liveBusStopOptions = new();
+    private Guid? _selectedStopOptionId;
     private string _tempSelectedStopName = "Anand Nagar";
     private string _stopChangeReason = "Running 5-10 mins late";
     private string _activePickupEtaText = "8 mins (07:44 AM)";
@@ -703,10 +744,37 @@
     private void OpenChatModal() => _showChatModal = true;
     private void OpenSosModal() => _showSosModal = true;
     private void OpenCloseTripModal() => _showCloseTripModal = true;
-    private void OpenUpdateStopModal()
+    private async Task OpenUpdateStopModal()
     {
-        _tempSelectedStopName = "Anand Nagar"; // Default quick pick (Babli's Stop)
+        _tempSelectedStopName = "Anand Nagar";
         _showUpdateStopModal = true;
+        _isLoadingStopOptions = true;
+        StateHasChanged();
+
+        try
+        {
+            var token = AuthState.CurrentSession?.AccessToken ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(token) && !token.StartsWith("demo-", StringComparison.OrdinalIgnoreCase))
+            {
+                _liveBusStopOptions = await ApiClient.GetStopOptionsAsync();
+                if (_liveBusStopOptions.Count > 0 && (!_selectedStopOptionId.HasValue || !_liveBusStopOptions.Any(s => s.StopId == _selectedStopOptionId)))
+                {
+                    var crossBusStop = _liveBusStopOptions.FirstOrDefault(s => !string.Equals(s.BusNumber, ActiveChild?.BusNumber, StringComparison.OrdinalIgnoreCase));
+                    _selectedStopOptionId = crossBusStop?.StopId ?? _liveBusStopOptions[0].StopId;
+                }
+            }
+        }
+        finally
+        {
+            _isLoadingStopOptions = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SelectLiveStopOption(SchoolTrack.Shared.DTOs.Boarding.SchoolBusStopOptionDto stop)
+    {
+        _selectedStopOptionId = stop.StopId;
+        _tempSelectedStopName = stop.StopName;
     }
 
     private void CloseModals()
@@ -754,9 +822,40 @@
         StateHasChanged();
     }
 
-    private void ConfirmStopChange()
+    private async Task ConfirmStopChange()
     {
-        if (ActiveChild != null && !string.IsNullOrWhiteSpace(_tempSelectedStopName))
+        if (ActiveChild == null)
+            return;
+
+        if (_selectedStopOptionId.HasValue && _liveBusStopOptions.Count > 0)
+        {
+            var res = await ApiClient.ChangeStudentStopAsync(
+                ActiveChild.StudentId,
+                new SchoolTrack.Shared.DTOs.Boarding.ParentStopChangeRequest(
+                    TargetStopId: _selectedStopOptionId.Value,
+                    Shift: AuthState.CurrentShift,
+                    Reason: _stopChangeReason));
+
+            if (res != null && res.Success)
+            {
+                AuthState.UpdateChildPickupStop($"Stop #{res.StopNumber}: {res.StopName} ({res.TargetBusNumber})", $"{res.Shift} • {res.Latitude:F4}, {res.Longitude:F4}");
+                _activePickupEtaText = $"{res.TargetBusNumber} • Stop #{res.StopNumber}";
+                _stopUpdatedToday = true;
+                _proximityAlertActive = false;
+                CloseModals();
+
+                NotificationService.ShowToast(
+                    res.IsCrossBusTransfer ? $"✅ Reassigned to {res.TargetBusNumber}" : "✅ Stop Updated",
+                    res.Message,
+                    "General",
+                    ActiveChild.FullName
+                );
+                StateHasChanged();
+                return;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(_tempSelectedStopName))
         {
             var chosenStop = _availableCorridorStops.FirstOrDefault(s => s.Name == _tempSelectedStopName);
             var eta = chosenStop?.EtaText ?? "07:40 AM";
@@ -769,7 +868,7 @@
 
             NotificationService.ShowToast(
                 "✅ Stop Changed Successfully",
-                $"Pickup updated to {_tempSelectedStopName}. Driver Jenkins notified on in-cab console!",
+                $"Pickup updated to {_tempSelectedStopName}. Driver notified on in-cab console!",
                 "General",
                 ActiveChild.FullName
             );

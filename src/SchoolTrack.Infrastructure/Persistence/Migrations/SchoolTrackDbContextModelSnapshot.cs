@@ -1745,6 +1745,116 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                     b.ToTable("students", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolTrack.Domain.Entities.StudentStopOverride", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid>("OriginalBusId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("original_bus_id");
+
+                    b.Property<Guid?>("OriginalStopId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("original_stop_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequestedByParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_parent_id");
+
+                    b.Property<Guid>("SchoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("school_id");
+
+                    b.Property<DateOnly>("ServiceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("service_date");
+
+                    b.Property<string>("Shift")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("shift");
+
+                    b.Property<decimal>("StopLatitudeSnapshot")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("stop_latitude_snapshot");
+
+                    b.Property<decimal>("StopLongitudeSnapshot")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("stop_longitude_snapshot");
+
+                    b.Property<string>("StopNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("stop_name_snapshot");
+
+                    b.Property<int>("StopSequenceSnapshot")
+                        .HasColumnType("integer")
+                        .HasColumnName("stop_sequence_snapshot");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<Guid>("TargetBusId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_bus_id");
+
+                    b.Property<Guid>("TargetRouteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_route_id");
+
+                    b.Property<Guid>("TargetStopId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_stop_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OriginalBusId");
+
+                    b.HasIndex("RequestedByParentId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("TargetBusId");
+
+                    b.HasIndex("TargetRouteId");
+
+                    b.HasIndex("TargetStopId");
+
+                    b.HasIndex("SchoolId", "StudentId", "ServiceDate", "Shift", "IsActive")
+                        .HasDatabaseName("ix_student_stop_overrides_student_shift");
+
+                    b.HasIndex("SchoolId", "TargetBusId", "ServiceDate", "Shift", "IsActive")
+                        .HasDatabaseName("ix_student_stop_overrides_target_bus_shift");
+
+                    b.ToTable("student_stop_overrides", (string)null);
+                });
+
             modelBuilder.Entity("SchoolTrack.Domain.Entities.Trip", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2443,6 +2553,57 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                     b.Navigation("Class");
 
                     b.Navigation("PrimaryParent");
+                });
+
+            modelBuilder.Entity("SchoolTrack.Domain.Entities.StudentStopOverride", b =>
+                {
+                    b.HasOne("SchoolTrack.Domain.Entities.Bus", "OriginalBus")
+                        .WithMany()
+                        .HasForeignKey("OriginalBusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Parent", "RequestedByParent")
+                        .WithMany()
+                        .HasForeignKey("RequestedByParentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Bus", "TargetBus")
+                        .WithMany()
+                        .HasForeignKey("TargetBusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SchoolTrack.Domain.Entities.Route", "TargetRoute")
+                        .WithMany()
+                        .HasForeignKey("TargetRouteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SchoolTrack.Domain.Entities.RouteStop", "TargetStop")
+                        .WithMany()
+                        .HasForeignKey("TargetStopId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OriginalBus");
+
+                    b.Navigation("RequestedByParent");
+
+                    b.Navigation("Student");
+
+                    b.Navigation("TargetBus");
+
+                    b.Navigation("TargetRoute");
+
+                    b.Navigation("TargetStop");
                 });
 
             modelBuilder.Entity("SchoolTrack.Domain.Entities.Trip", b =>

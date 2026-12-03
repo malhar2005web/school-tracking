@@ -39,4 +39,5 @@ public interface IApplicationDbContext : IUnitOfWork
     DbSet<UnknownCardTap> UnknownCardTaps { get; }
     DbSet<ScanAuditLog> ScanAuditLogs { get; }
     DbSet<ParentNotification> ParentNotifications { get; }
+    DbSet<StudentStopOverride> StudentStopOverrides { get; }
 }

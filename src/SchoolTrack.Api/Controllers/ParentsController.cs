@@ -22,6 +22,8 @@ public sealed class ParentsController : ControllerBase
     private readonly GetParentNotificationsQueryHandler _getNotificationsHandler;
     private readonly MarkParentNotificationReadCommandHandler _markReadHandler;
     private readonly GetParentChildrenIdCardsQueryHandler _getChildrenIdCardsHandler;
+    private readonly GetParentStopOptionsQueryHandler _getStopOptionsHandler;
+    private readonly ChangeStudentStopCommandHandler _changeStopHandler;
     private readonly ICurrentUser _currentUser;
 
     public ParentsController(
@@ -31,6 +33,8 @@ public sealed class ParentsController : ControllerBase
         GetParentNotificationsQueryHandler getNotificationsHandler,
         MarkParentNotificationReadCommandHandler markReadHandler,
         GetParentChildrenIdCardsQueryHandler getChildrenIdCardsHandler,
+        GetParentStopOptionsQueryHandler getStopOptionsHandler,
+        ChangeStudentStopCommandHandler changeStopHandler,
         ICurrentUser currentUser)
     {
         _createParentHandler = createParentHandler;
@@ -39,6 +43,8 @@ public sealed class ParentsController : ControllerBase
         _getNotificationsHandler = getNotificationsHandler;
         _markReadHandler = markReadHandler;
         _getChildrenIdCardsHandler = getChildrenIdCardsHandler;
+        _getStopOptionsHandler = getStopOptionsHandler;
+        _changeStopHandler = changeStopHandler;
         _currentUser = currentUser;
     }
 
@@ -134,6 +140,43 @@ public sealed class ParentsController : ControllerBase
             new GetParentChildrenIdCardsQuery(_currentUser.SchoolId.Value, _currentUser.UserId.Value),
             cancellationToken);
         return Ok(ApiResponse<IReadOnlyList<StudentIdCardDto>>.Ok(result, "Children ID cards retrieved.", HttpContext.TraceIdentifier));
+    }
+
+    [HttpGet(ApiRoutes.Parents.StopOptions)]
+    [Authorize(Policy = AuthorizationExtensions.RequireParent)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<SchoolBusStopOptionDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<SchoolBusStopOptionDto>>>> GetStopOptions(CancellationToken cancellationToken)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.SchoolId.HasValue)
+            return Unauthorized(ApiResponse<IReadOnlyList<SchoolBusStopOptionDto>>.Fail("Parent context required.", HttpContext.TraceIdentifier));
+
+        var result = await _getStopOptionsHandler.HandleAsync(
+            new GetParentStopOptionsQuery(_currentUser.SchoolId.Value),
+            cancellationToken);
+        return Ok(ApiResponse<IReadOnlyList<SchoolBusStopOptionDto>>.Ok(result, "School bus stop options retrieved.", HttpContext.TraceIdentifier));
+    }
+
+    [HttpPost(ApiRoutes.Parents.ChangeStop)]
+    [Authorize(Policy = AuthorizationExtensions.RequireParent)]
+    [ProducesResponseType(typeof(ApiResponse<ParentStopChangeResponseDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<ParentStopChangeResponseDto>>> ChangeStudentStop(
+        [FromRoute] Guid studentId,
+        [FromBody] ParentStopChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.SchoolId.HasValue)
+            return Unauthorized(ApiResponse<ParentStopChangeResponseDto>.Fail("Parent context required.", HttpContext.TraceIdentifier));
+
+        var result = await _changeStopHandler.HandleAsync(
+            new ChangeStudentStopCommand(
+                _currentUser.UserId.Value,
+                _currentUser.SchoolId.Value,
+                studentId,
+                request.TargetStopId,
+                request.Shift,
+                request.Reason),
+            cancellationToken);
+        return Ok(ApiResponse<ParentStopChangeResponseDto>.Ok(result, result.Message, HttpContext.TraceIdentifier));
     }
 }
 

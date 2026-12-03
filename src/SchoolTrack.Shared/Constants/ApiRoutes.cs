@@ -52,6 +52,8 @@ public static class ApiRoutes
         public const string Notifications = "notifications";
         public const string MarkNotificationRead = "notifications/{notificationId:guid}/read";
         public const string ChildrenIdCards = "children/id-cards";
+        public const string StopOptions = "stop-options";
+        public const string ChangeStop = "children/{studentId:guid}/change-stop";
     }
 
     public static class Boarding

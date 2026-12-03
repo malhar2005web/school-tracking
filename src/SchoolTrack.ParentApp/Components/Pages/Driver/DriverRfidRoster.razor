@@ -175,10 +175,59 @@
                             @_latestScanResult.ClassSection • Adm: @_latestScanResult.AdmissionNumber
                         </div>
                         <div style="font-size:11px; color:#047857;">
-                            Parent: @_latestScanResult.ParentName • @_latestScanResult.BusNumber
+                            Parent: @_latestScanResult.ParentName • Scanned: @_latestScanResult.BusNumber
                         </div>
+                        @if (!string.IsNullOrWhiteSpace(_latestScanResult.UsualBusNumber))
+                        {
+                            <div style="font-size:11px; font-weight:700; color:#065f46; margin-top:2px; display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
+                                <span>Usual: @_latestScanResult.UsualBusNumber (@_latestScanResult.UsualDriverName)</span>
+                                @if (!string.IsNullOrWhiteSpace(_latestScanResult.UsualDriverPhone))
+                                {
+                                    <a href="tel:@_latestScanResult.UsualDriverPhone"
+                                       style="background:#ffffff; color:#065f46; border:1px solid #059669; border-radius:999px; padding:1px 7px; font-size:10px; font-weight:800; text-decoration:none; display:inline-flex; align-items:center; gap:2px;">
+                                        <span class="material-symbols-outlined" style="font-size:12px;">call</span>
+                                        <span>@_latestScanResult.UsualDriverPhone</span>
+                                    </a>
+                                }
+                            </div>
+                        }
                     </div>
                 </div>
+
+                @if (_latestScanResult.IsStopOverrideActive)
+                {
+                    <div style="background:#fffbeb; border:1.5px solid #f59e0b; border-radius:0.95rem; padding:0.7rem 0.85rem; display:flex; flex-direction:column; gap:0.3rem;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem;">
+                            <span style="font-size:11px; font-weight:900; color:#92400e; text-transform:uppercase; display:flex; align-items:center; gap:4px;">
+                                <span class="material-symbols-outlined" style="font-size:16px; color:#d97706;">alt_route</span>
+                                Parent Stop Change (@(_latestScanResult.OverrideShift ?? "Today"))
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(_latestScanResult.OverrideTargetBusNumber))
+                            {
+                                <span style="background:#fef3c7; color:#92400e; padding:1px 7px; border-radius:999px; font-size:10px; font-weight:900;">
+                                    @(_latestScanResult.UsualBusNumber) → @(_latestScanResult.OverrideTargetBusNumber)
+                                </span>
+                            }
+                        </div>
+                        <div style="font-size:12px; font-weight:900; color:#78350f;">
+                            Pick/Drop at Stop #@(_latestScanResult.OverrideStopNumber) • @(_latestScanResult.OverrideStopName)
+                        </div>
+                        @if (_latestScanResult.OverrideStopLatitude.HasValue && _latestScanResult.OverrideStopLongitude.HasValue)
+                        {
+                            var mapsUrl = $"https://maps.google.com/?q={_latestScanResult.OverrideStopLatitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)},{_latestScanResult.OverrideStopLongitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.4rem; font-size:11px; font-weight:700; color:#92400e; font-family:monospace;">
+                                <span>Coords: @(_latestScanResult.OverrideStopLatitude.Value.ToString("F5")), @(_latestScanResult.OverrideStopLongitude.Value.ToString("F5"))</span>
+                                <a href="@mapsUrl" target="_blank" style="background:#d97706; color:#ffffff; padding:2px 8px; border-radius:999px; font-size:10px; font-family:sans-serif; font-weight:800; text-decoration:none;">
+                                    Open Map
+                                </a>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_latestScanResult.OverrideReason))
+                        {
+                            <div style="font-size:10px; color:#92400e;">Reason: @_latestScanResult.OverrideReason</div>
+                        }
+                    </div>
+                }
 
                 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.4rem; padding-top:0.5rem; border-top:1px solid rgba(6,95,70,0.18); font-size:11px; font-weight:700; color:#065f46;">
                     <span>Time: @_latestScanResult.ScannedAtUtc.ToLocalTime().ToString("hh:mm:ss tt")</span>
@@ -192,7 +241,7 @@
             var bg = isOfflineQueued ? "#fffbeb" : "#fef2f2";
             var border = isOfflineQueued ? "#f59e0b" : "#dc2626";
             var textMain = isOfflineQueued ? "#92400e" : "#991b1b";
-            <div class="clay-card" style="background:@bg; border:2px solid @border; padding:1rem 1.15rem; border-radius:1.35rem; display:flex; flex-direction:column; gap:0.5rem;">
+            <div class="clay-card" style="background:@bg; border:2px solid @border; padding:1rem 1.15rem; border-radius:1.35rem; display:flex; flex-direction:column; gap:0.65rem;">
                 <div style="display:flex; align-items:center; justify-content:space-between;">
                     <div style="display:flex; align-items:center; gap:0.4rem;">
                         <span class="material-symbols-outlined" style="font-size:20px; color:@border;">@(isOfflineQueued ? "schedule_send" : "error")</span>
@@ -202,13 +251,62 @@
                         @_latestScanResult.StatusCode
                     </span>
                 </div>
-                <div style="font-size:12px; font-weight:700; color:@textMain;">@_latestScanResult.Message</div>
+
                 @if (!string.IsNullOrWhiteSpace(_latestScanResult.StudentName))
                 {
-                    <div style="font-size:11px; color:@textMain;">
-                        Student: @_latestScanResult.StudentName (@_latestScanResult.BusNumber) • @_latestScanResult.ScannedAtUtc.ToLocalTime().ToString("hh:mm:ss tt")
+                    <div style="display:flex; align-items:center; gap:0.75rem; background:#ffffff; border-radius:1rem; padding:0.7rem 0.85rem; border:1px solid rgba(220,38,38,0.18);">
+                        @if (!string.IsNullOrWhiteSpace(_latestScanResult.StudentPhotoUrl))
+                        {
+                            <img src="@_latestScanResult.StudentPhotoUrl" alt="@_latestScanResult.StudentName" style="width:2.75rem; height:2.75rem; border-radius:0.8rem; object-fit:cover;" />
+                        }
+                        else
+                        {
+                            <div style="width:2.75rem; height:2.75rem; border-radius:0.8rem; background:#fee2e2; color:#991b1b; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:14px; flex-shrink:0;">
+                                @GetInitials(_latestScanResult.StudentName)
+                            </div>
+                        }
+                        <div style="flex:1;">
+                            <div style="font-size:14px; font-weight:900; color:#181930;">@_latestScanResult.StudentName</div>
+                            <div style="font-size:11px; font-weight:700; color:#484552;">
+                                @_latestScanResult.ClassSection • Adm: @_latestScanResult.AdmissionNumber
+                            </div>
+                            <div style="font-size:11px; color:#644bba; font-weight:700;">
+                                Parent: @_latestScanResult.ParentName • Usual Bus: @(_latestScanResult.UsualBusNumber ?? _latestScanResult.BusNumber)
+                            </div>
+                        </div>
                     </div>
+
+                    @if (!string.IsNullOrWhiteSpace(_latestScanResult.UsualDriverPhone) || !string.IsNullOrWhiteSpace(_latestScanResult.UsualDriverName))
+                    {
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; background:#ffffff; border-radius:0.85rem; padding:0.55rem 0.8rem; border:1px solid rgba(220,38,38,0.2);">
+                            <div style="font-size:11px; color:#7f1d1d;">
+                                <div style="font-weight:800;">@(_latestScanResult.UsualBusNumber ?? _latestScanResult.BusNumber) Driver: @(_latestScanResult.UsualDriverName ?? "Assigned Driver")</div>
+                                <div style="font-family:monospace;">@(_latestScanResult.UsualDriverPhone ?? "Phone unavailable")</div>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(_latestScanResult.UsualDriverPhone))
+                            {
+                                <a href="tel:@_latestScanResult.UsualDriverPhone"
+                                   style="background:#dc2626; color:#ffffff; border-radius:0.75rem; padding:0.45rem 0.75rem; font-size:11px; font-weight:800; text-decoration:none; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
+                                    <span class="material-symbols-outlined" style="font-size:15px;">call</span>
+                                    <span>Call Driver</span>
+                                </a>
+                            }
+                        </div>
+                    }
+
+                    @if (_latestScanResult.IsStopOverrideActive)
+                    {
+                        <div style="background:#fffbeb; border:1.5px solid #f59e0b; border-radius:0.9rem; padding:0.6rem 0.75rem; font-size:11px; color:#78350f;">
+                            <div style="font-weight:900;">Parent Stop Override Today -> @(_latestScanResult.OverrideTargetBusNumber)</div>
+                            <div>Stop #@(_latestScanResult.OverrideStopNumber) • @(_latestScanResult.OverrideStopName) (@(_latestScanResult.OverrideStopLatitude?.ToString("F4")), @(_latestScanResult.OverrideStopLongitude?.ToString("F4")))</div>
+                        </div>
+                    }
                 }
+
+                <div style="font-size:12px; font-weight:700; color:@textMain;">@_latestScanResult.Message</div>
+                <div style="font-size:10px; color:@textMain; opacity:0.85;">
+                    Scanned at @_latestScanResult.ScannedAtUtc.ToLocalTime().ToString("hh:mm:ss tt")
+                </div>
             </div>
         }
     }
@@ -251,7 +349,8 @@
             {
                 var isBoarded = student.BoardingStatus == "BOARDED";
                 var isDropped = student.BoardingStatus == "DROPPED_OFF";
-                <div class="clay-card" style="background:#ffffff; padding:1rem; border-radius:1.25rem; box-shadow:0 6px 16px rgba(24,25,48,0.05); display:flex; flex-direction:column; gap:0.6rem;">
+                var isTransferredOut = student.IsTransferredOutToday || student.BoardingStatus == "TRANSFERRED";
+                <div class="clay-card" style="background:#ffffff; padding:1rem; border-radius:1.25rem; box-shadow:0 6px 16px rgba(24,25,48,0.05); @(student.IsTemporaryTransferIn ? "border:1.5px solid #f59e0b;" : "") display:flex; flex-direction:column; gap:0.6rem;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;">
                         <div style="display:flex; align-items:center; gap:0.75rem;">
                             @if (!string.IsNullOrWhiteSpace(student.PhotoUrl))
@@ -260,12 +359,18 @@
                             }
                             else
                             {
-                                <div style="width:2.65rem; height:2.65rem; border-radius:50%; background:#eeecff; color:#4338ca; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:13px;">
+                                <div style="width:2.65rem; height:2.65rem; border-radius:50%; background:@(student.IsTemporaryTransferIn ? "#fef3c7" : "#eeecff"); color:@(student.IsTemporaryTransferIn ? "#92400e" : "#4338ca"); display:flex; align-items:center; justify-content:center; font-weight:900; font-size:13px;">
                                     @GetInitials(student.FullName)
                                 </div>
                             }
                             <div style="display:flex; flex-direction:column;">
-                                <span style="font-size:14px; font-weight:800; color:#181930;">@student.FullName</span>
+                                <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
+                                    <span style="font-size:14px; font-weight:800; color:#181930;">@student.FullName</span>
+                                    @if (student.IsTemporaryTransferIn)
+                                    {
+                                        <span style="background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:999px; font-size:9px; font-weight:900;">TEMP FROM @student.UsualBusNumber</span>
+                                    }
+                                </div>
                                 <span style="font-size:11px; color:#484552;">
                                     @student.ClassSection • Adm @student.AdmissionNumber
                                 </span>
@@ -277,7 +382,13 @@
                         </div>
 
                         <div>
-                            @if (isBoarded)
+                            @if (isTransferredOut)
+                            {
+                                <span style="background:#f1f5f9; color:#475569; padding:0.25rem 0.6rem; border-radius:1rem; font-size:10px; font-weight:900;">
+                                    → @student.TargetBusNumber
+                                </span>
+                            }
+                            else if (isBoarded)
                             {
                                 <span style="background:#d1fae5; color:#065f46; padding:0.25rem 0.6rem; border-radius:1rem; font-size:10px; font-weight:900; display:inline-flex; align-items:center; gap:3px;">
                                     <span class="material-symbols-outlined" style="font-size:13px;">check_circle</span>
@@ -299,18 +410,39 @@
                         </div>
                     </div>
 
+                    @if (!string.IsNullOrWhiteSpace(student.StopOverrideNote))
+                    {
+                        <div style="background:#fffbeb; border:1px solid #fcd34d; border-radius:0.85rem; padding:0.5rem 0.7rem; font-size:11px; color:#78350f; display:flex; flex-direction:column; gap:0.25rem;">
+                            <div style="font-weight:800;">@student.StopOverrideNote</div>
+                            @if (student.IsTemporaryTransferIn && !string.IsNullOrWhiteSpace(student.UsualDriverPhone))
+                            {
+                                <div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem;">
+                                    <span>Usual Driver (@student.UsualBusNumber): @student.UsualDriverName</span>
+                                    <a href="tel:@student.UsualDriverPhone" style="color:#92400e; font-weight:800;">Call @student.UsualDriverPhone</a>
+                                </div>
+                            }
+                            else if (isTransferredOut && !string.IsNullOrWhiteSpace(student.TargetDriverPhone))
+                            {
+                                <div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem;">
+                                    <span>New Driver (@student.TargetBusNumber): @student.TargetDriverName</span>
+                                    <a href="tel:@student.TargetDriverPhone" style="color:#92400e; font-weight:800;">Call @student.TargetDriverPhone</a>
+                                </div>
+                            }
+                        </div>
+                    }
+
                     @if (student.BoardedAtUtc.HasValue)
                     {
                         <div style="font-size:11px; color:#065f46; font-weight:700; padding-top:0.45rem; border-top:1px solid #f1f5f9; display:flex; justify-content:space-between;">
                             <span>Scanned at @student.BoardedAtUtc.Value.ToLocalTime().ToString("hh:mm tt")</span>
-                            <span>Method: @(student.VerificationMethod ?? "Barcode1D")</span>
+                            <span>Stop #@student.StopSequence • @(student.StopName ?? "Stop")</span>
                         </div>
                     }
                     else
                     {
-                        <div style="font-size:11px; color:#64748b; padding-top:0.45rem; border-top:1px solid #f1f5f9; display:flex; justify-content:space-between;">
-                            <span>@(student.StopName ?? "Assigned Stop") • @(_liveRoster.BusNumber)</span>
-                            <span>Tap Scan Student above</span>
+                        <div style="font-size:11px; color:#64748b; padding-top:0.45rem; border-top:1px solid #f1f5f9; display:flex; justify-content:space-between; gap:0.4rem; flex-wrap:wrap;">
+                            <span>Stop #@student.StopSequence • @(student.StopName ?? "Assigned Stop") @(student.StopLatitude.HasValue && student.StopLongitude.HasValue ? $"({student.StopLatitude:F4}, {student.StopLongitude:F4})" : "")</span>
+                            <span>@(isTransferredOut ? $"Riding {student.TargetBusNumber} today" : "Tap Scan Student above")</span>
                         </div>
                     }
                 </div>
@@ -432,7 +564,7 @@
         : SelectedFilter switch
         {
             "Boarded" => _liveRoster.Students.Where(s => s.BoardingStatus == "BOARDED"),
-            "NotBoarded" => _liveRoster.Students.Where(s => s.BoardingStatus != "BOARDED"),
+            "NotBoarded" => _liveRoster.Students.Where(s => s.BoardingStatus == "NOT_BOARDED"),
             _ => _liveRoster.Students
         };
 
