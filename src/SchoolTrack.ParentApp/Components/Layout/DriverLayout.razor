@@ -17,7 +17,7 @@
                 </div>
                 <div style="display:flex; flex-direction:column; min-width:0; overflow:hidden;">
                     <div style="display:flex; align-items:center; gap:0.375rem;">
-                        <span style="font-weight:800; font-size:15px; color:#181930; letter-spacing:-0.02em; white-space:nowrap;">@(AuthState.CurrentSession?.BusNumber ?? "Bus #14")</span>
+                        <span style="font-weight:800; font-size:15px; color:#181930; letter-spacing:-0.02em; white-space:nowrap;">@(AuthState.CurrentSession?.BusNumber ?? "Bus 01")</span>
                         <span class="clay-badge-mint" style="font-size:9px; padding:0.125rem 0.375rem; text-transform:uppercase; font-weight:800; white-space:nowrap;">
                             DRIVER
                         </span>
@@ -190,7 +190,7 @@
         ShowSosModal = false;
         var req = new DriverSosAlertRequest(
             BusId: AuthState.CurrentSession?.BusId ?? Guid.NewGuid(),
-            BusNumber: AuthState.CurrentSession?.BusNumber ?? "Bus #14",
+            BusNumber: AuthState.CurrentSession?.BusNumber ?? "Bus 01",
             TripId: AuthState.ActiveTripId ?? Guid.NewGuid(),
             Latitude: 18.5204m,
             Longitude: 73.8567m,
@@ -204,6 +204,9 @@
     {
         Preferences.Default.Remove("ST_RememberMe");
         Preferences.Default.Remove("ST_SavedRole");
+        Preferences.Default.Remove("ST_SavedEmail");
+        Preferences.Default.Remove("ST_SavedPassword");
+        AuthState.Logout();
         Navigation.NavigateTo("/");
     }
 

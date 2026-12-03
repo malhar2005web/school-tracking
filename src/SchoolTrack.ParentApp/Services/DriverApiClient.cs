@@ -50,15 +50,15 @@ public class DriverApiClient : IDriverApiClient
         return new DriverSession(
             DriverId: driverId,
             SchoolId: schoolId,
-            FullName: "Robert Jenkins",
+            FullName: "Ramesh Pawar",
             LicenseNumber: licenseNumber,
-            PhoneNumber: "+1 (555) 329-8472",
-            AvatarUrl: "https://lh3.googleusercontent.com/aida-public/AB6AXuAFrPPwe8Q228TD2qqumI7mbdRj2huhzXJ4IIeNLkiVyNwREAD3fXB8WR9UWI-f8oqn-DfnM14NsLr_fA8gCMOJ7DyskjIurGpVIpCCrZMohsoTpDMxaSHZuKEm3D4xBsoHZz1e8tkLGYnm8lCsOnMbHDKIngoN98ofTTAb1SYpTPusgVlhuXGmx9FQ0fUtpb6TsaDZGIjALJusVxxi2cofTOGO4YO2J4TES6BjmVM",
+            PhoneNumber: "+919822090001",
+            AvatarUrl: string.Empty,
             BusId: busId,
-            BusNumber: "Bus #14",
+            BusNumber: "Bus 01",
             RouteId: routeId,
-            RouteName: "Morning Route 14-AM • Oakridge East",
-            AccessToken: "demo-driver-jwt-token-robert",
+            RouteName: "Route 1001 • Ahan",
+            AccessToken: "demo-driver-jwt-token-ramesh",
             ShiftStatus: "InTransit"
         );
     }
@@ -171,14 +171,51 @@ public class DriverApiClient : IDriverApiClient
                     null);
             }
 
-            var body = await res.Content.ReadFromJsonAsync<ApiResponse<BarcodeScanResponseDto>>();
-            if (body?.Data != null)
-                return body.Data;
+            if (res.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                return new BarcodeScanResponseDto(
+                    false,
+                    "AUTH_REQUIRED",
+                    "Live driver session not signed in. Please tap Logout and sign in as Driver 1 (Bus 01) or Driver 2 (Bus 02).",
+                    null, null, null, null, null,
+                    _authState.CurrentSession?.BusNumber,
+                    null,
+                    DateTimeOffset.UtcNow,
+                    request.Latitude,
+                    request.Longitude,
+                    request.DeviceId,
+                    false,
+                    null);
+            }
+
+            var raw = await res.Content.ReadAsStringAsync();
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                var body = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<BarcodeScanResponseDto>>(
+                    raw,
+                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (body?.Data != null)
+                    return body.Data;
+
+                return new BarcodeScanResponseDto(
+                    false,
+                    $"HTTP_{(int)res.StatusCode}",
+                    body?.Message ?? $"Server returned HTTP {(int)res.StatusCode}.",
+                    null, null, null, null, null,
+                    _authState.CurrentSession?.BusNumber,
+                    null,
+                    DateTimeOffset.UtcNow,
+                    request.Latitude,
+                    request.Longitude,
+                    request.DeviceId,
+                    false,
+                    null);
+            }
 
             return new BarcodeScanResponseDto(
                 false,
                 $"HTTP_{(int)res.StatusCode}",
-                body?.Message ?? $"Server returned HTTP {(int)res.StatusCode}.",
+                $"Server returned empty HTTP {(int)res.StatusCode} response.",
                 null, null, null, null, null,
                 _authState.CurrentSession?.BusNumber,
                 null,
@@ -304,9 +341,9 @@ public class DriverApiClient : IDriverApiClient
             return new DriverActiveRouteModel(
                 TripId: Guid.Parse("33333333-3333-3333-3333-333333333334"),
                 RouteId: Guid.Parse("88888888-8888-8888-8888-888888888889"),
-                RouteName: "Evening Route 14-PM • Oakridge to Neighborhoods",
+                RouteName: "Evening Route 1001 • Ahan (Drop)",
                 BusId: Guid.Parse("22222222-2222-2222-2222-222222222222"),
-                BusNumber: "Bus #14",
+                BusNumber: "Bus 01",
                 SpeedKmh: speed,
                 SpeedLimitKmh: 25,
                 NextTurnInstruction: "Proceed South onto Maple Crest Way",
@@ -341,9 +378,9 @@ public class DriverApiClient : IDriverApiClient
         return new DriverActiveRouteModel(
             TripId: Guid.Parse("33333333-3333-3333-3333-333333333333"),
             RouteId: Guid.Parse("88888888-8888-8888-8888-888888888888"),
-            RouteName: "Morning Route 14-AM • Neighborhoods to Oakridge",
+            RouteName: "Morning Route 1001 • Ahan",
             BusId: Guid.Parse("22222222-2222-2222-2222-222222222222"),
-            BusNumber: "Bus #14",
+            BusNumber: "Bus 01",
             SpeedKmh: speed,
             SpeedLimitKmh: 25,
             NextTurnInstruction: "Turn Left on Evergreen Blvd",
@@ -376,105 +413,74 @@ public class DriverApiClient : IDriverApiClient
             new()
             {
                 StudentId = Guid.Parse("55555555-5555-5555-5555-555555555555"),
-                FullName = "Leo Martinez",
-                Grade = "Grade 3-B",
-                ClassSection = "Class 3B",
-                SeatNumber = "Seat 4A",
-                RfidCardUid = "4B-99-F2-10",
+                FullName = "Aarav Sharma",
+                Grade = "Grade 4 - A",
+                ClassSection = "Grade 4 - A",
+                SeatNumber = "4A",
+                RfidCardUid = "9483232701",
                 StopId = stop4Id,
-                StopName = "Oakridge & 5th Ave",
-                StopSequence = isEvening ? 5 : 4,
-                IsBoarded = true,
-                BoardedAt = DateTimeOffset.UtcNow.AddMinutes(isEvening ? -25 : -12),
-                BoardingMethod = "RfidScan",
-                IsDeboarded = isEvening,
-                DeboardedAt = isEvening ? DateTimeOffset.UtcNow.AddMinutes(-2) : null,
-                DeboardingMethod = isEvening ? "RfidScan" : null,
-                IsAbsent = false,
-                AvatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuAkyDMm2dzl3XDcpOaJbEVvnNS8NekmSKt7Uca-SvlUjA68XCvIjCXg5E3FyIf2FNezik2kmA_Z5Tgz5uxykk9KZITK_iA4orXjS3Pqmq1un4uFkR-c5JbKgZeQr_-hWQ14FlP-hLhODLJx9Uemf3uF3N5CY1iyLkaqqzLAy68T5-J9vVWIMoOikG27VyfClmqBQNfTRhioPRv3toeamXc-uW4nnW3DWRZFEegSgUE",
-                ParentName = "Sarah Martinez",
-                ParentPhone = "+1 (555) 019-2834"
-            },
-            new()
-            {
-                StudentId = Guid.NewGuid(),
-                FullName = "Sophia Chen",
-                Grade = "Grade 4-A",
-                ClassSection = "Class 4A",
-                SeatNumber = "Seat 4B",
-                RfidCardUid = "1A-88-C3-44",
-                StopId = stop4Id,
-                StopName = "Oakridge & 5th Ave",
-                StopSequence = isEvening ? 5 : 4,
-                IsBoarded = true,
-                BoardedAt = DateTimeOffset.UtcNow.AddMinutes(isEvening ? -25 : -11),
-                BoardingMethod = "RfidScan",
-                IsDeboarded = false,
-                IsAbsent = false,
-                AvatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuBeqX_RWMEPDfhoHH4zW5QGoHrr96sV4con3TuxcEQ6WaSGCWSsb-I6BQMPuLZYbxcJDxJJAte3hLCqJpsP4kN9YA5mXb_zHllNROgMPyU8mTN_hK_2vdVkPA7eQwRl5pE-3kqdB7Zl4AtQNGPhe-c9_JyqHrsc5Btyj14gG1-JG09Ex5c5SA4BtWR9z_i_1P1ulY1hoCW-qGRWtF599BVMWqe0GUSMZbR3BBY_bMs",
-                ParentName = "David Chen",
-                ParentPhone = "+1 (555) 019-5821"
-            },
-            new()
-            {
-                StudentId = Guid.NewGuid(),
-                FullName = "Lucas Silva",
-                Grade = "Grade 3-B",
-                ClassSection = "Class 3B",
-                SeatNumber = "Seat 5A",
-                RfidCardUid = "9D-33-F1-02",
-                StopId = stop4Id,
-                StopName = "Oakridge & 5th Ave",
-                StopSequence = isEvening ? 5 : 4,
-                IsBoarded = isEvening,
-                BoardedAt = isEvening ? DateTimeOffset.UtcNow.AddMinutes(-25) : null,
-                BoardingMethod = isEvening ? "RfidScan" : null,
-                IsDeboarded = false,
-                IsAbsent = false,
-                AvatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuAznCRC7NdmL7vPhQkJx_yUGb5MXFMQtxwA67ohd9_fvHOdFwaeiMPBD7kFg-j-Tv2lRld9s51C3c1lZjCEZiTRmti1ioJcWKFtm_0tCd0jO38dVpA0GETFgdsVtN7uo3R2IRW3F2Kec1vmp28_Z_3lV1nEjHKCQTAHuSrlcpEGgzBxCABZ1XGebeyLv15zIMFOjehxESYYoAGBjQC_JdrGtk2iuK1nUZIA4aOYzmY",
-                ParentName = "Maria Silva",
-                ParentPhone = "+1 (555) 019-9943"
-            },
-            new()
-            {
-                StudentId = Guid.NewGuid(),
-                FullName = "Oliver Brown",
-                Grade = "Grade 2-C",
-                ClassSection = "Class 2C",
-                SeatNumber = "Seat 6B",
-                RfidCardUid = "6B-44-E8-19",
-                StopId = stop5Id,
-                StopName = "Maple Crest Corner",
-                StopSequence = isEvening ? 4 : 5,
-                IsBoarded = isEvening,
-                BoardedAt = isEvening ? DateTimeOffset.UtcNow.AddMinutes(-25) : null,
-                BoardingMethod = isEvening ? "RfidScan" : null,
-                IsDeboarded = false,
-                IsAbsent = false,
-                AvatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuAwNDZ2mzANmkMfLL99_mXlReborLNeG6ElS2EEM_88An_0p-HaoHTX-HQRNBW4no8vVrwRsdHjrOgjwIlCV8t5TWZFZAUF6wld69TTawiiZzQFD7jqVAwfNU5_qW3jMHEF2TFnhC4SjSoaVRlt8tT-XfYmdPlrq75-BrfEbTDwGL4UtivOHWGPE3PLd9Iox3JXVzByeWiXBqzxXkXte0I8xZw18ZprZEpf9KY-E2s",
-                ParentName = "James Brown",
-                ParentPhone = "+1 (555) 019-4820"
-            },
-            new()
-            {
-                StudentId = Guid.NewGuid(),
-                FullName = "Chloe Davis",
-                Grade = "Grade 3-A",
-                ClassSection = "Class 3A",
-                SeatNumber = "Seat 7A",
-                RfidCardUid = "3C-11-AA-72",
-                StopId = stop5Id,
-                StopName = "Maple Crest Corner",
-                StopSequence = isEvening ? 4 : 5,
+                StopName = "Anand Nagar Stop",
+                StopSequence = 1,
                 IsBoarded = false,
-                BoardedAt = null,
-                BoardingMethod = null,
                 IsDeboarded = false,
-                IsAbsent = true,
-                AbsenceReason = "Doctor Appt (Parent App)",
-                AvatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuAdpAgSXO9EM5xskcS1kGYJH-Sczxn1Pou8PajONH4xrCUDVfT8dKLUpflQ0RYN5fT5BE594cicCUX_PLsYSyuiPhCR0SgHvUYmli6HZ4xR_H9bUNsYV_tOEqQ4Kk0sXjFLV-QqdoUufkLySkJVPxlOZ5u--RD8S3F2WMDf8raXurpS0Lc1x_TNX7mdCbwspDzJ5tmdYEcwWY_knHyp012cng2lL7zqMydV-GsJbug",
-                ParentName = "Rebecca Davis",
-                ParentPhone = "+1 (555) 019-7711"
+                IsAbsent = false,
+                AvatarUrl = string.Empty,
+                ParentName = "Rajesh Sharma",
+                ParentPhone = "+919822011101"
+            },
+            new()
+            {
+                StudentId = Guid.NewGuid(),
+                FullName = "Ananya Sharma",
+                Grade = "Grade 2 - B",
+                ClassSection = "Grade 2 - B",
+                SeatNumber = "4B",
+                RfidCardUid = "5502604597",
+                StopId = stop4Id,
+                StopName = "Anand Nagar Stop",
+                StopSequence = 1,
+                IsBoarded = false,
+                IsDeboarded = false,
+                IsAbsent = false,
+                AvatarUrl = string.Empty,
+                ParentName = "Rajesh Sharma",
+                ParentPhone = "+919822011101"
+            },
+            new()
+            {
+                StudentId = Guid.NewGuid(),
+                FullName = "Rohan Patel",
+                Grade = "Grade 5 - A",
+                ClassSection = "Grade 5 - A",
+                SeatNumber = "5A",
+                RfidCardUid = "9229232068",
+                StopId = stop5Id,
+                StopName = "Kothrud Depot Stop",
+                StopSequence = 2,
+                IsBoarded = false,
+                IsDeboarded = false,
+                IsAbsent = false,
+                AvatarUrl = string.Empty,
+                ParentName = "Amit Patel",
+                ParentPhone = "+919822022202"
+            },
+            new()
+            {
+                StudentId = Guid.NewGuid(),
+                FullName = "Aditya Kulkarni",
+                Grade = "Grade 4 - B",
+                ClassSection = "Grade 4 - B",
+                SeatNumber = "6A",
+                RfidCardUid = "4109154588",
+                StopId = stop5Id,
+                StopName = "Kothrud Depot Stop",
+                StopSequence = 2,
+                IsBoarded = false,
+                IsDeboarded = false,
+                IsAbsent = false,
+                AvatarUrl = string.Empty,
+                ParentName = "Suresh Kulkarni",
+                ParentPhone = "+919822033303"
             }
         };
     }

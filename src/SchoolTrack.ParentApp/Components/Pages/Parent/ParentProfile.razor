@@ -286,7 +286,7 @@
 
     private void CallDriver()
     {
-        NotificationService.ShowToast("Dialing Driver", $"Calling Robert Jenkins at {ActiveChild?.DriverPhoneNumber}...", "General");
+        NotificationService.ShowToast("Dialing Driver", $"Calling {ActiveChild?.PrimaryDriverName ?? "Ramesh Pawar"} at {ActiveChild?.DriverPhoneNumber}...", "General");
     }
 
     private void AddGuardianClick()
@@ -296,7 +296,7 @@
 
     private void ContactHelpdesk()
     {
-        NotificationService.ShowToast("School Helpdesk", "Connecting to Oakridge Transportation Support (Toll-Free 1-800-555-BUS)...", "General");
+        NotificationService.ShowToast("School Helpdesk", "Connecting to Springfield Transportation Support...", "General");
     }
 
     private void HandleLogout()
@@ -304,6 +304,8 @@
         AuthState.Logout();
         Preferences.Default.Remove("ST_RememberMe");
         Preferences.Default.Remove("ST_SavedRole");
+        Preferences.Default.Remove("ST_SavedEmail");
+        Preferences.Default.Remove("ST_SavedPassword");
         Navigation.NavigateTo("/");
     }
 }

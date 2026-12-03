@@ -101,7 +101,7 @@
             </button>
             <button type="button" @onclick="DemoLogin"
                     style="width:100%; background:#e7deff; color:#310b87; border:1px solid #ccbeff; padding:0.65rem; border-radius:0.875rem; font-size:0.8rem; font-weight:800; cursor:pointer;">
-                Offline Demo: Robert Jenkins (Bus #14)
+                Offline Demo: Ramesh Pawar (Bus 01)
             </button>
         </div>
     </div>
@@ -182,7 +182,7 @@
     private void DemoLogin()
     {
         AuthState.InitializeDefaultDemoSession();
-        NotificationService.ShowToast("Driver Terminal Active", "Logged in as Robert Jenkins • Bus #14.", "Success");
+        NotificationService.ShowToast("Driver Terminal Active", "Logged in as Ramesh Pawar • Bus 01.", "Success");
         Navigation.NavigateTo("/roster");
     }
 }

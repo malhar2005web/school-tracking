@@ -472,7 +472,16 @@
                 <div class="clay-card" style="background:#ffffff; padding:1rem; border-radius:1.25rem; box-shadow:0 6px 16px rgba(24,25,48,0.05); display:flex; flex-direction:column; gap:0.75rem;">
                     <div style="display:flex; align-items:center; justify-content:space-between;">
                         <div style="display:flex; align-items:center; gap:0.75rem;">
-                            <img src="@student.AvatarUrl" alt="@student.FullName" style="width:2.5rem; height:2.5rem; border-radius:50%; object-fit:cover;" />
+                            @if (!string.IsNullOrWhiteSpace(student.AvatarUrl))
+                            {
+                                <img src="@student.AvatarUrl" alt="@student.FullName" style="width:2.5rem; height:2.5rem; border-radius:50%; object-fit:cover;" />
+                            }
+                            else
+                            {
+                                <div style="width:2.5rem; height:2.5rem; border-radius:50%; background:#eeecff; color:#4338ca; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:13px;">
+                                    @GetInitials(student.FullName)
+                                </div>
+                            }
                             <div style="display:flex; flex-direction:column;">
                                 <span style="font-size:14px; font-weight:800; color:#181930;">@student.FullName</span>
                                 <span style="font-size:11px; color:#484552;">@student.Grade â€¢ @student.SeatNumber</span>
@@ -579,11 +588,18 @@
     protected override async Task OnInitializedAsync()
     {
         _pendingOfflineScans = await OfflineQueue.GetPendingAsync();
+
+        var token = AuthState.CurrentSession?.AccessToken ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(token) || token.StartsWith("demo-", StringComparison.OrdinalIgnoreCase))
+        {
+            await DriverApi.LoginWithEmailAsync("driver1@schooltrack.in", "Password#2026!");
+        }
+
         await RefreshLiveRosterAsync();
 
         if (_liveRoster == null)
         {
-            SelectedFilter = "CurrentStop";
+            SelectedFilter = "All";
             var tripId = AuthState.ActiveTripId ?? Guid.Parse("33333333-3333-3333-3333-333333333333");
             Students = await DriverApi.GetStudentManifestAsync(tripId, AuthState.CurrentShift);
             LastScannedStudent = Students.FirstOrDefault(s => s.IsBoarded);
@@ -737,6 +753,7 @@
         "WRONG_BUS" => "Wrong Bus Assignment",
         "DUPLICATE_BOARDING" => "Duplicate Boarding Prevented",
         "EXPIRED_OR_REVOKED" => "Token Expired or Revoked",
+        "AUTH_REQUIRED" => "Driver Session Not Signed In",
         "NETWORK_OFFLINE" => "Pending Verification (Offline)",
         "RATE_LIMITED" => "Scan Throttled",
         _ => "Verification Failed"

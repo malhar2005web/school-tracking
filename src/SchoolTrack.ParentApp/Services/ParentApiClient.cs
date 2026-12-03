@@ -45,28 +45,28 @@ public class ParentApiClient : IParentApiClient
         var schoolId = Guid.Parse("11111111-1111-1111-1111-111111111111");
         var parentId = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
-        var leo = new ChildProfileModel(
+        var aarav = new ChildProfileModel(
             StudentId: Guid.Parse("55555555-5555-5555-5555-555555555555"),
-            FullName: "Leo Martinez",
-            Grade: "Grade 3",
-            ClassSection: "Class 3B",
-            AdmissionNumber: "ST-88219",
-            SchoolName: "Oakridge Elementary",
-            AvatarUrl: "https://lh3.googleusercontent.com/aida-public/AB6AXuBTqib1UkYXS7GXd37RC9bBFuiU6rnCQkSnFMdCE3wke9rA2nt28TuYFOp_FPMofqrch_jvnORoH13Qw0wPmf8uY3yUyRAuJhBA1qNRPlhE0-830V7bNfVUQMtOwfTdPJMSr3aHy_Z8POPXnvnmwH6tN0saGzXSOPUq_txdUAlrG4ooZN_scLox0cupFkd2lRpX9MZjezer-miEvaxa1jbxJ_HheAis9Yv2kzaH3zI",
-            RfidCardUid: "4B-99-F2-10",
+            FullName: "Aarav Sharma",
+            Grade: "Grade 4",
+            ClassSection: "Grade 4 - A",
+            AdmissionNumber: "ST-2026-001",
+            SchoolName: "Springfield Public School",
+            AvatarUrl: string.Empty,
+            RfidCardUid: "9483232701",
             IsRfidCardActive: true,
             BusId: Guid.Parse("22222222-2222-2222-2222-222222222222"),
-            BusNumber: "Bus #14",
-            RouteName: "Morning Route A • Oakridge Bound",
-            PrimaryDriverName: "Robert Jenkins",
-            DriverPhoneNumber: "+1 (555) 329-8472",
-            DriverAvatarUrl: "https://lh3.googleusercontent.com/aida-public/AB6AXuAFrPPwe8Q228TD2qqumI7mbdRj2huhzXJ4IIeNLkiVyNwREAD3fXB8WR9UWI-f8oqn-DfnM14NsLr_fA8gCMOJ7DyskjIurGpVIpCCrZMohsoTpDMxaSHZuKEm3D4xBsoHZz1e8tkLGYnm8lCsOnMbHDKIngoN98ofTTAb1SYpTPusgVlhuXGmx9FQ0fUtpb6TsaDZGIjALJusVxxi2cofTOGO4YO2J4TES6BjmVM",
+            BusNumber: "Bus 01",
+            RouteName: "Route 1001",
+            PrimaryDriverName: "Ramesh Pawar",
+            DriverPhoneNumber: "+919822090001",
+            DriverAvatarUrl: string.Empty,
             DriverRating: 4.9,
-            MorningPickupStopName: "Oakridge & 5th Ave",
-            MorningPickupTime: "07:42 AM",
-            AfternoonDropOffStopName: "Home Front Porch",
-            AfternoonDropOffTime: "03:45 PM",
-            IsOnBus: true
+            MorningPickupStopName: "Anand Nagar Stop",
+            MorningPickupTime: "07:40 AM",
+            AfternoonDropOffStopName: "Anand Nagar Stop",
+            AfternoonDropOffTime: "03:30 PM",
+            IsOnBus: false
         );
 
         var maya = new ChildProfileModel(
@@ -96,12 +96,12 @@ public class ParentApiClient : IParentApiClient
         return new ParentSession(
             ParentUserId: parentId,
             SchoolId: schoolId,
-            FullName: "Sarah Martinez",
-            Email: "sarah.martinez@example.com",
+            FullName: "Rajesh Sharma",
+            Email: "rajesh.sharma@family.schooltrack.in",
             PhoneNumber: phoneNumber,
-            AccessToken: "demo-jwt-token-parent-sarah",
+            AccessToken: "demo-jwt-token-parent-rajesh",
             ExpiresAtUtc: DateTimeOffset.UtcNow.AddDays(7),
-            LinkedChildren: new List<ChildProfileModel> { leo, maya }
+            LinkedChildren: new List<ChildProfileModel> { aarav }
         );
     }
 

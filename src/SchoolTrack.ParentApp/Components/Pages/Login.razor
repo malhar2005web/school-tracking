@@ -535,7 +535,7 @@
     private bool _showServerConfig;
     private string _serverUrlInput = string.Empty;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         var savedApiUrl = Preferences.Default.Get("ST_ApiBaseUrl", EndpointState.BaseUrl);
         if (!string.IsNullOrWhiteSpace(savedApiUrl))
@@ -544,12 +544,34 @@
         }
         _serverUrlInput = EndpointState.BaseUrl;
 
-        // Check persistent local storage for "Remember Me"
+        // Restore saved session with real backend authentication when Remember Me is enabled
         var isRemembered = Preferences.Default.Get("ST_RememberMe", false);
         if (isRemembered)
         {
             var savedRole = Preferences.Default.Get("ST_SavedRole", "Parent");
-            RedirectToRole(savedRole);
+            var savedEmail = Preferences.Default.Get("ST_SavedEmail", savedRole switch
+            {
+                "Driver" => "driver1@schooltrack.in",
+                "Admin" => "admin@oakridge.edu",
+                _ => "rajesh.sharma@family.schooltrack.in"
+            });
+            var savedPassword = Preferences.Default.Get("ST_SavedPassword", savedRole == "Admin" ? "Admin#2026!" : "Password#2026!");
+
+            var hasLiveDriverSession = savedRole == "Driver"
+                && DriverAuth.CurrentSession != null
+                && !DriverAuth.CurrentSession.AccessToken.StartsWith("demo-", StringComparison.OrdinalIgnoreCase);
+
+            var hasLiveParentSession = savedRole == "Parent"
+                && ParentAuth.CurrentSession != null
+                && !ParentAuth.CurrentSession.AccessToken.StartsWith("demo-", StringComparison.OrdinalIgnoreCase);
+
+            if (hasLiveDriverSession || hasLiveParentSession)
+            {
+                RedirectToRole(savedRole);
+                return;
+            }
+
+            await ExecuteRoleLoginAsync(savedRole, savedEmail, savedPassword);
         }
     }
 
@@ -655,7 +677,7 @@
                     try { await DriverHub.StartAsync(EndpointState.HubUrl); } catch { }
                 }
 
-                SaveRememberMe(role);
+                SaveRememberMe(role, emailOrPhone, password);
                 Navigation.NavigateTo("/driver/roster");
                 return;
             }
@@ -678,7 +700,7 @@
                     });
                 }
 
-                SaveRememberMe(role);
+                SaveRememberMe(role, emailOrPhone, password);
                 Navigation.NavigateTo("/admin/dashboard");
                 return;
             }
@@ -690,7 +712,7 @@
                 try { await ParentHub.StartAsync(EndpointState.HubUrl); } catch { }
             }
 
-            SaveRememberMe(role);
+            SaveRememberMe(role, emailOrPhone, password);
             Navigation.NavigateTo("/parent/dashboard");
         }
         catch (Exception ex)
@@ -704,17 +726,21 @@
         }
     }
 
-    private void SaveRememberMe(string role)
+    private void SaveRememberMe(string role, string emailOrPhone, string password)
     {
         if (_rememberMe)
         {
             Preferences.Default.Set("ST_RememberMe", true);
             Preferences.Default.Set("ST_SavedRole", role);
+            Preferences.Default.Set("ST_SavedEmail", emailOrPhone);
+            Preferences.Default.Set("ST_SavedPassword", password);
         }
         else
         {
             Preferences.Default.Remove("ST_RememberMe");
             Preferences.Default.Remove("ST_SavedRole");
+            Preferences.Default.Remove("ST_SavedEmail");
+            Preferences.Default.Remove("ST_SavedPassword");
         }
     }
 

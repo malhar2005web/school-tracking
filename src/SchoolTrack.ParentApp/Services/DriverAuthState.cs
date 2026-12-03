@@ -35,15 +35,15 @@ public class DriverAuthState
         _session = new DriverSession(
             DriverId: driverId,
             SchoolId: schoolId,
-            FullName: "Robert Jenkins",
-            LicenseNumber: "CDL-90824-A",
-            PhoneNumber: "+1 (555) 329-8472",
-            AvatarUrl: "https://lh3.googleusercontent.com/aida-public/AB6AXuAFrPPwe8Q228TD2qqumI7mbdRj2huhzXJ4IIeNLkiVyNwREAD3fXB8WR9UWI-f8oqn-DfnM14NsLr_fA8gCMOJ7DyskjIurGpVIpCCrZMohsoTpDMxaSHZuKEm3D4xBsoHZz1e8tkLGYnm8lCsOnMbHDKIngoN98ofTTAb1SYpTPusgVlhuXGmx9FQ0fUtpb6TsaDZGIjALJusVxxi2cofTOGO4YO2J4TES6BjmVM",
+            FullName: "Ramesh Pawar",
+            LicenseNumber: "driver1@schooltrack.in",
+            PhoneNumber: "+919822090001",
+            AvatarUrl: string.Empty,
             BusId: busId,
-            BusNumber: "Bus #14",
+            BusNumber: "Bus 01",
             RouteId: routeId,
-            RouteName: "Morning Route 14-AM • Oakridge East",
-            AccessToken: "demo-driver-jwt-token-robert",
+            RouteName: "Route 1001 • Ahan",
+            AccessToken: "demo-driver-jwt-token-ramesh",
             ShiftStatus: "InTransit"
         );
 
@@ -82,8 +82,8 @@ public class DriverAuthState
         {
             var isEvening = shift.Equals("Evening", StringComparison.OrdinalIgnoreCase) || shift.Equals("Afternoon", StringComparison.OrdinalIgnoreCase);
             var routeName = isEvening
-                ? "Evening Route 14-PM • Oakridge to Neighborhoods"
-                : "Morning Route 14-AM • Neighborhoods to Oakridge";
+                ? "Evening Route 1001 • Ahan (Drop)"
+                : "Morning Route 1001 • Ahan";
             var tripId = isEvening
                 ? Guid.Parse("33333333-3333-3333-3333-333333333334")
                 : Guid.Parse("33333333-3333-3333-3333-333333333333");
