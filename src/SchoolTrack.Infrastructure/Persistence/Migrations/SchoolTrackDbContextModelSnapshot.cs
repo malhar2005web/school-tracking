@@ -788,6 +788,25 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("")
                         .HasColumnName("phone");
 
+                    b.Property<decimal?>("PickupLatitude")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("pickup_latitude");
+
+                    b.Property<string>("PickupLocationLabel")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("pickup_location_label");
+
+                    b.Property<DateTimeOffset?>("PickupLocationUpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("pickup_location_updated_at");
+
+                    b.Property<decimal?>("PickupLongitude")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("pickup_longitude");
+
                     b.Property<string>("PrimaryPhone")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1315,6 +1334,87 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                     b.ToTable("route_assignments", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolTrack.Domain.Entities.RouteOptimizationProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AllowCrossBusTransfer")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_cross_bus_transfer");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("approved_at_utc");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<bool>("EnforceStrictCapacity")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enforce_strict_capacity");
+
+                    b.Property<string>("ObjectiveMode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("objective_mode");
+
+                    b.Property<string>("ProposalJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("proposal_json");
+
+                    b.Property<Guid>("SchoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("school_id");
+
+                    b.Property<string>("Shift")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("shift");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.Property<double>("TotalFleetDistanceKm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("total_fleet_distance_km");
+
+                    b.Property<double>("TotalFleetDurationMinutes")
+                        .HasColumnType("double precision")
+                        .HasColumnName("total_fleet_duration_minutes");
+
+                    b.Property<int>("TransfersCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("transfers_count");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SchoolId", "Status", "CreatedAt")
+                        .HasDatabaseName("ix_route_optimization_proposals_school_status");
+
+                    b.ToTable("route_optimization_proposals", (string)null);
+                });
+
             modelBuilder.Entity("SchoolTrack.Domain.Entities.RouteStop", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1521,6 +1621,16 @@ namespace SchoolTrack.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true)
                         .HasColumnName("is_active");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("latitude");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(10, 7)
+                        .HasColumnType("numeric(10,7)")
+                        .HasColumnName("longitude");
 
                     b.Property<string>("Name")
                         .IsRequired()
