@@ -1,5 +1,6 @@
 using SchoolTrack.ParentApp.Models;
 using SchoolTrack.Shared.DTOs.Boarding;
+using SchoolTrack.Shared.DTOs.Routes;
 
 namespace SchoolTrack.ParentApp.Services;
 
@@ -21,5 +22,7 @@ public interface IParentApiClient
     Task<List<StudentIdCardDto>> GetChildrenIdCardsAsync();
     Task<List<SchoolBusStopOptionDto>> GetStopOptionsAsync();
     Task<ParentStopChangeResponseDto?> ChangeStudentStopAsync(Guid studentId, ParentStopChangeRequest request);
+    Task<ParentPickupLocationDto?> GetPickupLocationAsync();
+    Task<ParentPickupLocationDto?> UpdatePickupLocationAsync(UpdateParentPickupLocationRequest request);
 }
 

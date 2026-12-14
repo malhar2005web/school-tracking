@@ -64,6 +64,9 @@ public static class DependencyInjection
         services.AddScoped<MarkParentNotificationReadCommandHandler>();
         services.AddScoped<GetParentStopOptionsQueryHandler>();
         services.AddScoped<ChangeStudentStopCommandHandler>();
+        services.AddScoped<GetParentPickupLocationQueryHandler>();
+        services.AddScoped<UpdateParentPickupLocationCommandHandler>();
+        services.AddScoped<GetParentChildLiveTripQueryHandler>();
 
         // Driver handlers
         services.AddScoped<CreateDriverCommandHandler>();
@@ -89,6 +92,9 @@ public static class DependencyInjection
         services.AddScoped<CreateRouteAssignmentCommandHandler>();
         services.AddScoped<GetRoutesQueryHandler>();
         services.AddScoped<GetRouteByIdQueryHandler>();
+        services.AddScoped<GenerateMultiBusOptimizationCommandHandler>();
+        services.AddScoped<ApproveRouteOptimizationCommandHandler>();
+        services.AddScoped<GetLatestRouteOptimizationQueryHandler>();
 
         // Trip handlers
         services.AddScoped<CreateTripCommandHandler>();
@@ -109,6 +115,8 @@ public static class DependencyInjection
         services.AddScoped<Features.Boarding.GetDriverBusRosterQueryHandler>();
         services.AddScoped<Features.Boarding.GetBoardingAuditLogsQueryHandler>();
         services.AddScoped<Features.Boarding.CompleteShiftAndStartNextTripCommandHandler>();
+        services.AddScoped<Features.Boarding.RecordDriverLiveGpsCommandHandler>();
+        services.AddScoped<Features.Boarding.OptimizeDriverRemainingRouteCommandHandler>();
 
         return services;
     }

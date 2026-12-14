@@ -24,6 +24,107 @@
         </button>
     </div>
 
+    <!-- Multi-Bus Fleet Optimizer Panel -->
+    <div class="clay-card" style="padding: 1.5rem; background: #ffffff; display: flex; flex-direction: column; gap: 1rem; border: 1px solid #e0e7ff;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+                <h2 style="font-size: 1.25rem; font-weight: 800; color: var(--color-on-surface); margin: 0;">Multi-Bus Fleet Route Optimizer (OR-Tools CVRP + OSRM)</h2>
+                <span style="font-size: 0.8rem; color: var(--color-on-surface-variant);">School &rarr; Stops &rarr; School • Balanced workload &bull; Preview first, DB routes lock on Admin approval</span>
+            </div>
+            @if (_optProposal != null)
+            {
+                var isLocked = _optProposal.Status == "ApprovedAndLocked";
+                <span class="clay-badge @(isLocked ? "clay-badge-secondary" : "clay-badge-neutral")">
+                    @(isLocked ? "APPROVED & LOCKED" : "PREVIEW • PENDING APPROVAL")
+                </span>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(_optStatusMessage))
+        {
+            <div style="padding: 0.65rem 1rem; border-radius: 0.75rem; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 0.85rem; font-weight: 700;">
+                @_optStatusMessage
+            </div>
+        }
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; align-items: end;">
+            <div>
+                <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:0.25rem;">Shift</label>
+                <select class="clay-input" @bind="_optShift">
+                    <option value="Morning">Morning (Pickup)</option>
+                    <option value="Evening">Evening (Drop)</option>
+                </select>
+            </div>
+            <div>
+                <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:0.25rem;">Objective</label>
+                <select class="clay-input" @bind="_optObjective">
+                    <option value="MinTimeBalanced">Min Time + Balanced</option>
+                    <option value="MinTotalTime">Min Total Time</option>
+                    <option value="MinTotalDistance">Min Distance</option>
+                </select>
+            </div>
+            <div>
+                <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:0.25rem;">Max Duration (min)</label>
+                <input class="clay-input" type="number" min="20" max="240" @bind="_optMaxMinutes" />
+            </div>
+            <div style="display:flex; gap:0.5rem;">
+                <button class="clay-btn clay-btn-primary" type="button" disabled="@_isOptimizingFleet" @onclick="RunFleetOptimizationPreviewAsync">
+                    <span>@(_isOptimizingFleet ? "Solving..." : "Preview Optimization")</span>
+                </button>
+                @if (_optProposal != null && _optProposal.Status == "PendingApproval")
+                {
+                    <button class="clay-btn clay-btn-secondary" type="button" disabled="@_isApprovingFleet" @onclick="ApproveAndLockProposalAsync">
+                        <span>@(_isApprovingFleet ? "Locking..." : "Approve & Lock Routes")</span>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div style="display:flex; gap:1.25rem; flex-wrap:wrap; font-size:0.8rem; font-weight:700;">
+            <label style="display:flex; align-items:center; gap:0.35rem;"><input type="checkbox" @bind="_optAllowTransfer" /> Allow Cross-Bus Transfers</label>
+            <label style="display:flex; align-items:center; gap:0.35rem;"><input type="checkbox" @bind="_optStrictCapacity" /> Strict Capacity</label>
+            <label style="display:flex; align-items:center; gap:0.35rem;"><input type="checkbox" @bind="_optUseParentGps" /> Use Live Parent GPS</label>
+        </div>
+
+        @if (_optProposal != null)
+        {
+            <div style="display:flex; flex-direction:column; gap:0.75rem; background:#f8fafc; padding:1rem; border-radius:1rem;">
+                <div style="font-size:0.85rem; font-weight:700;">
+                    Baseline: @($"{_optProposal.BaselineFleetDistanceKm:0.2} km ({_optProposal.BaselineFleetDurationMinutes:0.1} min)")
+                    &rarr; Optimized: <span style="color:#065f46;">@($"{_optProposal.OptimizedFleetDistanceKm:0.2} km ({_optProposal.OptimizedFleetDurationMinutes:0.1} min)")</span>
+                    • Saved: @($"{_optProposal.DistanceSavedKm:+0.2;-0.2;0.0} km, {_optProposal.TimeSavedMinutes:+0.1;-0.1;0.0} min") (@_optProposal.RoutingEngine)
+                </div>
+
+                @foreach (var busPlan in _optProposal.BusPlans)
+                {
+                    <div class="clay-inset" style="padding:0.75rem 1rem; background:#ffffff;">
+                        <div style="display:flex; justify-content:space-between; font-weight:700; font-size:0.85rem;">
+                            <span>@busPlan.BusNumber • @busPlan.RouteName</span>
+                            <span>@($"{busPlan.AssignedStudentCount}/{busPlan.Capacity} seats • {busPlan.TotalDistanceKm:0.2} km • {busPlan.TotalDurationMinutes:0.1}m ({busPlan.WorkloadSharePercent:0}%)")</span>
+                        </div>
+                        <div style="font-size:0.8rem; color:var(--color-on-surface-variant); margin-top:0.25rem;">
+                            @string.Join(" -> ", busPlan.Stops.Select(s => $"{s.SequenceOrder}. {s.StopName} ({s.StudentCount})"))
+                        </div>
+                    </div>
+                }
+
+                @{
+                    var changedTransfers = _optProposal.StudentTransfers.Where(t => t.IsChanged).ToList();
+                }
+                @if (changedTransfers.Count > 0)
+                {
+                    <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:0.75rem; padding:0.75rem; font-size:0.8rem;">
+                        <strong>Student Transfers (@changedTransfers.Count):</strong>
+                        @foreach (var tr in changedTransfers)
+                        {
+                            <div>• @tr.StudentName (@tr.StopName): @tr.FromBusNumber &rarr; <strong>@tr.ToBusNumber</strong></div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
     <!-- Routes Grid & Stop Details -->
     <div style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 1.5rem; align-items: flex-start;">
         <!-- Left: Route List -->
@@ -180,6 +281,16 @@
     private string _newStopName = string.Empty;
     private decimal _newStopLat = 37.7800m;
     private decimal _newStopLng = -122.4200m;
+    private SchoolTrack.Shared.DTOs.Routes.OptimizedFleetProposalDto? _optProposal;
+    private string _optShift = "Morning";
+    private string _optObjective = "MinTimeBalanced";
+    private int _optMaxMinutes = 90;
+    private bool _optAllowTransfer = true;
+    private bool _optStrictCapacity = true;
+    private bool _optUseParentGps = true;
+    private bool _isOptimizingFleet = false;
+    private bool _isApprovingFleet = false;
+    private string _optStatusMessage = string.Empty;
 
     private void AddStopToRoute()
     {
@@ -198,6 +309,59 @@
     {
         _routes = await ApiClient.GetRoutesAsync(AuthState.CurrentSession.SchoolId);
         _selectedRoute = _routes.FirstOrDefault();
+        _optProposal = await ApiClient.GetLatestFleetOptimizationAsync();
+    }
+
+    private async Task RunFleetOptimizationPreviewAsync()
+    {
+        if (_isOptimizingFleet) return;
+        _isOptimizingFleet = true;
+        try
+        {
+            var req = new SchoolTrack.Shared.DTOs.Routes.OptimizeFleetRoutesRequest(
+                Shift: _optShift,
+                AllowCrossBusTransfer: _optAllowTransfer,
+                EnforceStrictCapacity: _optStrictCapacity,
+                ObjectiveMode: _optObjective,
+                MaxRouteDurationMinutes: _optMaxMinutes,
+                UseLiveParentPickupLocations: _optUseParentGps);
+
+            var result = await ApiClient.OptimizeFleetRoutesAsync(req);
+            if (result != null)
+            {
+                _optProposal = result;
+                _optStatusMessage = $"Preview generated ({result.RoutingEngine}). Click Approve & Lock Routes to publish.";
+            }
+            else
+            {
+                _optStatusMessage = "Optimization request failed.";
+            }
+        }
+        finally
+        {
+            _isOptimizingFleet = false;
+        }
+    }
+
+    private async Task ApproveAndLockProposalAsync()
+    {
+        if (_optProposal == null || _isApprovingFleet) return;
+        _isApprovingFleet = true;
+        try
+        {
+            var approved = await ApiClient.ApproveFleetOptimizationAsync(_optProposal.ProposalId);
+            if (approved != null)
+            {
+                _optProposal = approved;
+                _routes = await ApiClient.GetRoutesAsync(AuthState.CurrentSession.SchoolId);
+                _selectedRoute = _routes.FirstOrDefault();
+                _optStatusMessage = "Multi-bus routes APPROVED & LOCKED in database.";
+            }
+        }
+        finally
+        {
+            _isApprovingFleet = false;
+        }
     }
 
     private void SelectRoute(RouteDto route)

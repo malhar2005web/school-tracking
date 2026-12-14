@@ -54,6 +54,8 @@ public static class ApiRoutes
         public const string ChildrenIdCards = "children/id-cards";
         public const string StopOptions = "stop-options";
         public const string ChangeStop = "children/{studentId:guid}/change-stop";
+        public const string PickupLocation = "pickup-location";
+        public const string ChildLiveTrip = "children/{studentId:guid}/live-trip";
     }
 
     public static class Boarding
@@ -64,6 +66,8 @@ public static class ApiRoutes
         public const string DriverRoster = "driver-roster";
         public const string AuditLogs = "audit-logs";
         public const string ReachedSchool = "reached-school";
+        public const string DriverLocation = "driver-location";
+        public const string OptimizeDriverRoute = "driver-route/reoptimize";
     }
 
     public static class Drivers
@@ -102,6 +106,9 @@ public static class ApiRoutes
         public const string Id = "{id:guid}";
         public const string Stops = "{id:guid}/stops";
         public const string Assignments = "assignments";
+        public const string OptimizeFleet = "optimize";
+        public const string ApproveOptimization = "optimize/{proposalId:guid}/approve";
+        public const string LatestOptimization = "optimize/latest";
     }
 
     public static class Trips

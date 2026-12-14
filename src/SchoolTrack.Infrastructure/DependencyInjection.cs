@@ -51,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<SchoolTrackDbContext>());
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<SchoolTrackDbContext>());
         services.AddScoped<Persistence.Seeding.DemoFamilySeeder>();
+        services.AddHttpClient<IRoadMatrixService, OsrmRoadMatrixService>();
 
         return services;
     }

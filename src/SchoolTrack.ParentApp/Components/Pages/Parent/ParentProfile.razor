@@ -137,6 +137,51 @@
                 <span style="font-size:11px; color:#484552; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@(ActiveChild?.AfternoonDropOffStopName ?? "Home Front Porch")</span>
             </div>
         </div>
+
+        <!-- Home / Pickup Phone GPS Card -->
+        <div class="clay-inset" style="padding:0.875rem; display:flex; flex-direction:column; gap:0.5rem; margin-top:0.25rem;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+                <div style="display:flex; align-items:center; gap:0.35rem; color:#0c6b55; font-size:12px; font-weight:800;">
+                    <span class="material-symbols-outlined" style="font-size:16px;">my_location</span>
+                    <span>Home / Pickup Phone GPS</span>
+                </div>
+                @if (_pickupLocation?.Latitude is not null && _pickupLocation?.Longitude is not null)
+                {
+                    <span class="clay-badge clay-badge-mint" style="font-size:10px; font-weight:800;">GPS SAVED</span>
+                }
+                else
+                {
+                    <span class="clay-badge clay-badge-neutral" style="font-size:10px; font-weight:700;">NOT SET</span>
+                }
+            </div>
+
+            @if (_pickupLocation?.Latitude is not null && _pickupLocation?.Longitude is not null)
+            {
+                <div style="font-size:12px; color:#181930; font-weight:700;">
+                    @($"{_pickupLocation.Latitude:F5}, {_pickupLocation.Longitude:F5}")
+                    @if (!string.IsNullOrWhiteSpace(_pickupLocation.Label))
+                    {
+                        <span style="color:#484552; font-weight:500;"> • @_pickupLocation.Label</span>
+                    }
+                </div>
+            }
+            else
+            {
+                <div style="font-size:11px; color:#484552;">
+                    Share your phone's GPS location so the school route optimizer picks the best stop & bus for your home.
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_gpsStatusMessage))
+            {
+                <div style="font-size:11px; color:#644bba; font-weight:600;">@_gpsStatusMessage</div>
+            }
+
+            <button class="clay-btn clay-btn-primary" style="width:100%; height:2.5rem; font-size:12px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:0.4rem;" disabled="@_isSavingGps" @onclick="CaptureAndSavePickupGpsAsync">
+                <span class="material-symbols-outlined" style="font-size:16px;">location_searching</span>
+                <span>@(_isSavingGps ? "Acquiring Phone GPS..." : "Set My Pickup GPS (Current Location)")</span>
+            </button>
+        </div>
     </div>
 
     <!-- Safety & Notification Preferences (Clay Switches) -->
@@ -255,6 +300,9 @@
     private ParentSafetySettings _settings = new();
     private List<AuthorizedGuardianModel> _guardians = new();
     private List<StudentIdCardDto> _childrenIdCards = new();
+    private SchoolTrack.Shared.DTOs.Routes.ParentPickupLocationDto? _pickupLocation;
+    private bool _isSavingGps;
+    private string? _gpsStatusMessage;
     private StudentIdCardDto? _activeChildIdCard =>
         _childrenIdCards.FirstOrDefault(c => c.AdmissionNumber == ActiveChild?.AdmissionNumber)
         ?? _childrenIdCards.FirstOrDefault();
@@ -262,10 +310,78 @@
     protected override async Task OnInitializedAsync()
     {
         _childrenIdCards = await ApiClient.GetChildrenIdCardsAsync();
+        _pickupLocation = await ApiClient.GetPickupLocationAsync();
         if (ActiveChild != null)
         {
             _settings = await ApiClient.GetSafetySettingsAsync(ActiveChild.StudentId);
             _guardians = await ApiClient.GetAuthorizedGuardiansAsync(ActiveChild.StudentId);
+        }
+    }
+
+    private async Task CaptureAndSavePickupGpsAsync()
+    {
+        if (_isSavingGps) return;
+        _isSavingGps = true;
+        _gpsStatusMessage = "Requesting Location permission...";
+        StateHasChanged();
+
+        try
+        {
+            var status = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
+            if (status != PermissionStatus.Granted)
+            {
+                status = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
+            }
+
+            if (status != PermissionStatus.Granted)
+            {
+                _gpsStatusMessage = "Location permission denied. Enable GPS permission in Phone Settings.";
+                NotificationService.ShowToast("GPS Permission Needed", _gpsStatusMessage, "General");
+                return;
+            }
+
+            var loc = await Geolocation.Default.GetLocationAsync(
+                new GeolocationRequest(GeolocationAccuracy.High, TimeSpan.FromSeconds(8)));
+
+            if (loc == null)
+            {
+                loc = await Geolocation.Default.GetLastKnownLocationAsync();
+            }
+
+            if (loc == null)
+            {
+                _gpsStatusMessage = "Unable to get GPS lock. Please turn on device GPS and retry.";
+                NotificationService.ShowToast("GPS Unavailable", _gpsStatusMessage, "General");
+                return;
+            }
+
+            var req = new SchoolTrack.Shared.DTOs.Routes.UpdateParentPickupLocationRequest(
+                Math.Round((decimal)loc.Latitude, 7),
+                Math.Round((decimal)loc.Longitude, 7),
+                "Home Phone GPS");
+
+            var saved = await ApiClient.UpdatePickupLocationAsync(req);
+            if (saved != null)
+            {
+                _pickupLocation = saved;
+                _gpsStatusMessage = $"Saved live GPS ({saved.Latitude:F5}, {saved.Longitude:F5}) for route optimization.";
+                NotificationService.ShowToast("Pickup GPS Saved", _gpsStatusMessage, "General");
+            }
+            else
+            {
+                _gpsStatusMessage = "GPS acquired locally, but live server update failed. Check connection.";
+                NotificationService.ShowToast("Sync Warning", _gpsStatusMessage, "General");
+            }
+        }
+        catch (Exception ex)
+        {
+            _gpsStatusMessage = $"GPS capture failed: {ex.Message}";
+            NotificationService.ShowToast("GPS Error", _gpsStatusMessage, "General");
+        }
+        finally
+        {
+            _isSavingGps = false;
+            StateHasChanged();
         }
     }
 

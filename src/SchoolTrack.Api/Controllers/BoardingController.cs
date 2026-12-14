@@ -6,6 +6,7 @@ using SchoolTrack.Application.Features.Boarding;
 using SchoolTrack.Domain.Interfaces;
 using SchoolTrack.Shared.Constants;
 using SchoolTrack.Shared.DTOs.Boarding;
+using SchoolTrack.Shared.DTOs.Routes;
 using SchoolTrack.Shared.Models;
 
 namespace SchoolTrack.Api.Controllers;
@@ -23,6 +24,8 @@ public sealed class BoardingController : ControllerBase
     private readonly GetDriverBusRosterQueryHandler _rosterHandler;
     private readonly GetBoardingAuditLogsQueryHandler _auditHandler;
     private readonly CompleteShiftAndStartNextTripCommandHandler _reachedSchoolHandler;
+    private readonly RecordDriverLiveGpsCommandHandler _driverGpsHandler;
+    private readonly OptimizeDriverRemainingRouteCommandHandler _driverReoptimizeHandler;
     private readonly ICurrentUser _currentUser;
 
     public BoardingController(
@@ -31,6 +34,8 @@ public sealed class BoardingController : ControllerBase
         GetDriverBusRosterQueryHandler rosterHandler,
         GetBoardingAuditLogsQueryHandler auditHandler,
         CompleteShiftAndStartNextTripCommandHandler reachedSchoolHandler,
+        RecordDriverLiveGpsCommandHandler driverGpsHandler,
+        OptimizeDriverRemainingRouteCommandHandler driverReoptimizeHandler,
         ICurrentUser currentUser)
     {
         _scanHandler = scanHandler;
@@ -38,6 +43,8 @@ public sealed class BoardingController : ControllerBase
         _rosterHandler = rosterHandler;
         _auditHandler = auditHandler;
         _reachedSchoolHandler = reachedSchoolHandler;
+        _driverGpsHandler = driverGpsHandler;
+        _driverReoptimizeHandler = driverReoptimizeHandler;
         _currentUser = currentUser;
     }
 
@@ -168,5 +175,57 @@ public sealed class BoardingController : ControllerBase
             cancellationToken);
 
         return Ok(ApiResponse<ReachedSchoolResponseDto>.Ok(result, result.Message, HttpContext.TraceIdentifier));
+    }
+
+    /// <summary>
+    /// Streams live phone GPS coordinates from the authenticated driver console to latest_bus_locations &amp; SignalR.
+    /// </summary>
+    [HttpPost(ApiRoutes.Boarding.DriverLocation)]
+    [Authorize(Policy = AuthorizationExtensions.RequireDriver)]
+    [ProducesResponseType(typeof(ApiResponse<DriverLiveGpsResponseDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<DriverLiveGpsResponseDto>>> UpdateDriverLocation(
+        [FromBody] DriverLiveGpsRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.SchoolId.HasValue)
+            return Unauthorized(ApiResponse<DriverLiveGpsResponseDto>.Fail("Driver authentication context missing.", HttpContext.TraceIdentifier));
+
+        var result = await _driverGpsHandler.HandleAsync(
+            new RecordDriverLiveGpsCommand(
+                _currentUser.UserId.Value,
+                _currentUser.SchoolId.Value,
+                request.Latitude,
+                request.Longitude,
+                request.SpeedKmh,
+                request.Heading,
+                request.AccuracyMeters),
+            cancellationToken);
+
+        return Ok(ApiResponse<DriverLiveGpsResponseDto>.Ok(result, "Live driver GPS recorded.", HttpContext.TraceIdentifier));
+    }
+
+    /// <summary>
+    /// Re-orders ONLY the remaining unboarded stops of this driver's bus from the driver's live location back to School.
+    /// </summary>
+    [HttpPost(ApiRoutes.Boarding.OptimizeDriverRoute)]
+    [Authorize(Policy = AuthorizationExtensions.RequireDriver)]
+    [ProducesResponseType(typeof(ApiResponse<DriverRemainingRouteDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<DriverRemainingRouteDto>>> ReoptimizeRemainingRoute(
+        [FromBody] DriverRemainingRouteOptimizeRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.SchoolId.HasValue)
+            return Unauthorized(ApiResponse<DriverRemainingRouteDto>.Fail("Driver authentication context missing.", HttpContext.TraceIdentifier));
+
+        var result = await _driverReoptimizeHandler.HandleAsync(
+            new OptimizeDriverRemainingRouteCommand(
+                _currentUser.UserId.Value,
+                _currentUser.SchoolId.Value,
+                request?.CurrentLatitude,
+                request?.CurrentLongitude,
+                request?.Shift),
+            cancellationToken);
+
+        return Ok(ApiResponse<DriverRemainingRouteDto>.Ok(result, "Remaining stops re-optimized via OR-Tools + OSRM.", HttpContext.TraceIdentifier));
     }
 }

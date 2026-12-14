@@ -30,4 +30,7 @@ public interface IApiClient
     Task<List<StudentIdCardDto>> GetStudentIdCardsAsync();
     Task<StudentIdCardDto?> RotateStudentBarcodeAsync(Guid studentId);
     Task<List<BoardingAttendanceAuditDto>> GetBoardingAuditLogsAsync(int take = 50);
+    Task<OptimizedFleetProposalDto?> OptimizeFleetRoutesAsync(OptimizeFleetRoutesRequest request);
+    Task<OptimizedFleetProposalDto?> ApproveFleetOptimizationAsync(Guid proposalId);
+    Task<OptimizedFleetProposalDto?> GetLatestFleetOptimizationAsync();
 }

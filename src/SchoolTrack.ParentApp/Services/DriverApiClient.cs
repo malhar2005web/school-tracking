@@ -7,6 +7,7 @@ using SchoolTrack.Shared.Configuration;
 using SchoolTrack.Shared.DTOs.Auth;
 using SchoolTrack.Shared.DTOs.Boarding;
 using SchoolTrack.Shared.DTOs.Devices;
+using SchoolTrack.Shared.DTOs.Routes;
 using SchoolTrack.Shared.DTOs.Trips;
 using SchoolTrack.Shared.Models;
 
@@ -558,6 +559,53 @@ public class DriverApiClient : IDriverApiClient
         _logger.LogCritical("🚨 DRIVER EMERGENCY SOS TRANSMITTED from Bus {BusNumber} at ({Lat}, {Lng}): {Reason}",
             request.BusNumber, request.Latitude, request.Longitude, request.Reason);
         return true;
+    }
+
+    public async Task<DriverLiveGpsResponseDto?> SendLiveGpsAsync(DriverLiveGpsRequest request)
+    {
+        try
+        {
+            if (_authState.CurrentSession?.AccessToken?.StartsWith("demo-", StringComparison.OrdinalIgnoreCase) == true)
+                return null;
+
+            ApplyHeaders();
+            var res = await _http.PostAsJsonAsync(
+                _endpoint.BuildUri("/api/v1/boarding/driver-location"),
+                request);
+            if (res.IsSuccessStatusCode)
+            {
+                var body = await res.Content.ReadFromJsonAsync<ApiResponse<DriverLiveGpsResponseDto>>();
+                return body?.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "SendLiveGpsAsync failed.");
+        }
+
+        return null;
+    }
+
+    public async Task<DriverRemainingRouteDto?> ReoptimizeRemainingRouteAsync(DriverRemainingRouteOptimizeRequest request)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsJsonAsync(
+                _endpoint.BuildUri("/api/v1/boarding/driver-route/reoptimize"),
+                request);
+            if (res.IsSuccessStatusCode)
+            {
+                var body = await res.Content.ReadFromJsonAsync<ApiResponse<DriverRemainingRouteDto>>();
+                return body?.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "ReoptimizeRemainingRouteAsync failed.");
+        }
+
+        return null;
     }
 }
 

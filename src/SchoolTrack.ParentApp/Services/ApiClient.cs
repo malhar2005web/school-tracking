@@ -647,4 +647,60 @@ public class ApiClient : IApiClient
 
         return new List<BoardingAttendanceAuditDto>();
     }
+
+    public async Task<OptimizedFleetProposalDto?> OptimizeFleetRoutesAsync(OptimizeFleetRoutesRequest request)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsJsonAsync(_endpoint.BuildUri("/api/v1/routes/optimize"), request);
+            if (res.IsSuccessStatusCode)
+            {
+                var body = await res.Content.ReadFromJsonAsync<ApiResponse<OptimizedFleetProposalDto>>();
+                return body?.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "OptimizeFleetRoutesAsync failed.");
+        }
+
+        return null;
+    }
+
+    public async Task<OptimizedFleetProposalDto?> ApproveFleetOptimizationAsync(Guid proposalId)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PostAsync(_endpoint.BuildUri($"/api/v1/routes/optimize/{proposalId}/approve"), null);
+            if (res.IsSuccessStatusCode)
+            {
+                var body = await res.Content.ReadFromJsonAsync<ApiResponse<OptimizedFleetProposalDto>>();
+                return body?.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "ApproveFleetOptimizationAsync failed.");
+        }
+
+        return null;
+    }
+
+    public async Task<OptimizedFleetProposalDto?> GetLatestFleetOptimizationAsync()
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetFromJsonAsync<ApiResponse<OptimizedFleetProposalDto?>>(
+                _endpoint.BuildUri("/api/v1/routes/optimize/latest"));
+            return res?.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "GetLatestFleetOptimizationAsync failed.");
+            return null;
+        }
+    }
 }

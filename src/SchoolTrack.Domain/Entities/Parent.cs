@@ -16,6 +16,10 @@ public sealed class Parent : TenantEntity
     public string? EmergencyContactName { get; set; }
     public string? EmergencyContactPhone { get; set; }
     public string? Address { get; set; }
+    public decimal? PickupLatitude { get; set; }
+    public decimal? PickupLongitude { get; set; }
+    public string? PickupLocationLabel { get; set; }
+    public DateTimeOffset? PickupLocationUpdatedAt { get; set; }
 
     public User? User { get; set; }
     public ICollection<ParentStudent> StudentLinks { get; set; } = new List<ParentStudent>();

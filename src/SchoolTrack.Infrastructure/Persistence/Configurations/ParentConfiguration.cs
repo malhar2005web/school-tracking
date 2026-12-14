@@ -23,6 +23,10 @@ public sealed class ParentConfiguration : IEntityTypeConfiguration<Parent>
         builder.Property(p => p.EmergencyContactName).HasColumnName("emergency_contact_name").HasMaxLength(150);
         builder.Property(p => p.EmergencyContactPhone).HasColumnName("emergency_contact_phone").HasMaxLength(50);
         builder.Property(p => p.Address).HasColumnName("address").HasMaxLength(500);
+        builder.Property(p => p.PickupLatitude).HasColumnName("pickup_latitude").HasPrecision(10, 7);
+        builder.Property(p => p.PickupLongitude).HasColumnName("pickup_longitude").HasPrecision(10, 7);
+        builder.Property(p => p.PickupLocationLabel).HasColumnName("pickup_location_label").HasMaxLength(200);
+        builder.Property(p => p.PickupLocationUpdatedAt).HasColumnName("pickup_location_updated_at").HasColumnType("timestamptz");
 
         builder.Property(p => p.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
         builder.Property(p => p.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

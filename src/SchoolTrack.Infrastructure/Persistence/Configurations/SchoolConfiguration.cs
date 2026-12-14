@@ -52,6 +52,14 @@ public sealed class SchoolConfiguration : IEntityTypeConfiguration<School>
             .HasColumnName("address")
             .HasMaxLength(500);
 
+        builder.Property(s => s.Latitude)
+            .HasColumnName("latitude")
+            .HasPrecision(10, 7);
+
+        builder.Property(s => s.Longitude)
+            .HasColumnName("longitude")
+            .HasPrecision(10, 7);
+
         builder.Property(s => s.IsActive)
             .HasColumnName("is_active")
             .HasDefaultValue(true)

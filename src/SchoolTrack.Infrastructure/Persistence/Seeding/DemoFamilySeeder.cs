@@ -69,9 +69,17 @@ public sealed class DemoFamilySeeder
                 ContactEmail = "admin@springfield.edu",
                 ContactPhone = "+91 20 2555 0100",
                 Address = "101 Vidya Nagar, Pune, Maharashtra 411038",
+                Latitude = 18.5204000m,
+                Longitude = 73.8567000m,
                 IsActive = true
             };
             _context.Schools.Add(school);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        else if (!school.Latitude.HasValue || !school.Longitude.HasValue)
+        {
+            school.Latitude ??= 18.5204000m;
+            school.Longitude ??= 73.8567000m;
             await _context.SaveChangesAsync(cancellationToken);
         }
 
@@ -181,7 +189,10 @@ public sealed class DemoFamilySeeder
             "Sunita Sharma",
             "+919822011199",
             "Flat 402, Anand Nagar Society, Kothrud, Pune",
-            cancellationToken);
+            cancellationToken,
+            18.5152000m,
+            73.8165000m,
+            "Anand Nagar Stop (Home)");
 
         var parent2 = await EnsureParentAsync(
             schoolId,
@@ -191,7 +202,10 @@ public sealed class DemoFamilySeeder
             "Neha Patel",
             "+919822022299",
             "B-12, Green Valley Residency, Baner-Kothrud Link, Pune",
-            cancellationToken);
+            cancellationToken,
+            18.5074000m,
+            73.8077000m,
+            "Kothrud Depot Link (Home)");
 
         var parent3 = await EnsureParentAsync(
             schoolId,
@@ -201,7 +215,10 @@ public sealed class DemoFamilySeeder
             "Meera Kulkarni",
             "+919822033399",
             "Plot 19, Paud Road, Kothrud, Pune",
-            cancellationToken);
+            cancellationToken,
+            18.5092000m,
+            73.8105000m,
+            "Paud Road Corner (Home)");
 
         // 9. Ensure 5 Students exist with exact Bus & Parent relationships and unique Barcode Tokens
         var r1Stop1 = route1.Stops.OrderBy(s => s.SequenceOrder).First().Id;
@@ -474,7 +491,10 @@ public sealed class DemoFamilySeeder
         string emergencyContactName,
         string emergencyContactPhone,
         string address,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        decimal? defaultPickupLat = null,
+        decimal? defaultPickupLng = null,
+        string? defaultPickupLabel = null)
     {
         var user = await _context.Users.IgnoreQueryFilters()
             .FirstOrDefaultAsync(u => u.Email.ToLower() == email.ToLower(), cancellationToken);
@@ -512,9 +532,20 @@ public sealed class DemoFamilySeeder
                 PrimaryPhone = phone,
                 EmergencyContactName = emergencyContactName,
                 EmergencyContactPhone = emergencyContactPhone,
-                Address = address
+                Address = address,
+                PickupLatitude = defaultPickupLat,
+                PickupLongitude = defaultPickupLng,
+                PickupLocationLabel = defaultPickupLabel
             };
             _context.Parents.Add(parent);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        else if ((!parent.PickupLatitude.HasValue || !parent.PickupLongitude.HasValue) &&
+                 defaultPickupLat.HasValue && defaultPickupLng.HasValue)
+        {
+            parent.PickupLatitude ??= defaultPickupLat;
+            parent.PickupLongitude ??= defaultPickupLng;
+            parent.PickupLocationLabel ??= defaultPickupLabel;
             await _context.SaveChangesAsync(cancellationToken);
         }
 

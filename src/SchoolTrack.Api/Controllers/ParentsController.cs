@@ -7,6 +7,7 @@ using SchoolTrack.Domain.Interfaces;
 using SchoolTrack.Shared.Constants;
 using SchoolTrack.Shared.DTOs.Boarding;
 using SchoolTrack.Shared.DTOs.Parents;
+using SchoolTrack.Shared.DTOs.Routes;
 using SchoolTrack.Shared.Models;
 
 namespace SchoolTrack.Api.Controllers;
@@ -24,6 +25,9 @@ public sealed class ParentsController : ControllerBase
     private readonly GetParentChildrenIdCardsQueryHandler _getChildrenIdCardsHandler;
     private readonly GetParentStopOptionsQueryHandler _getStopOptionsHandler;
     private readonly ChangeStudentStopCommandHandler _changeStopHandler;
+    private readonly GetParentPickupLocationQueryHandler _getPickupLocationHandler;
+    private readonly UpdateParentPickupLocationCommandHandler _updatePickupLocationHandler;
+    private readonly GetParentChildLiveTripQueryHandler _getChildLiveTripHandler;
     private readonly ICurrentUser _currentUser;
 
     public ParentsController(
@@ -35,6 +39,9 @@ public sealed class ParentsController : ControllerBase
         GetParentChildrenIdCardsQueryHandler getChildrenIdCardsHandler,
         GetParentStopOptionsQueryHandler getStopOptionsHandler,
         ChangeStudentStopCommandHandler changeStopHandler,
+        GetParentPickupLocationQueryHandler getPickupLocationHandler,
+        UpdateParentPickupLocationCommandHandler updatePickupLocationHandler,
+        GetParentChildLiveTripQueryHandler getChildLiveTripHandler,
         ICurrentUser currentUser)
     {
         _createParentHandler = createParentHandler;
@@ -45,6 +52,9 @@ public sealed class ParentsController : ControllerBase
         _getChildrenIdCardsHandler = getChildrenIdCardsHandler;
         _getStopOptionsHandler = getStopOptionsHandler;
         _changeStopHandler = changeStopHandler;
+        _getPickupLocationHandler = getPickupLocationHandler;
+        _updatePickupLocationHandler = updatePickupLocationHandler;
+        _getChildLiveTripHandler = getChildLiveTripHandler;
         _currentUser = currentUser;
     }
 
@@ -177,6 +187,58 @@ public sealed class ParentsController : ControllerBase
                 request.Reason),
             cancellationToken);
         return Ok(ApiResponse<ParentStopChangeResponseDto>.Ok(result, result.Message, HttpContext.TraceIdentifier));
+    }
+
+    [HttpGet(ApiRoutes.Parents.PickupLocation)]
+    [Authorize(Policy = AuthorizationExtensions.RequireParent)]
+    [ProducesResponseType(typeof(ApiResponse<ParentPickupLocationDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<ParentPickupLocationDto>>> GetPickupLocation(CancellationToken cancellationToken)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.SchoolId.HasValue)
+            return Unauthorized(ApiResponse<ParentPickupLocationDto>.Fail("Parent context required.", HttpContext.TraceIdentifier));
+
+        var result = await _getPickupLocationHandler.HandleAsync(
+            new GetParentPickupLocationQuery(_currentUser.UserId.Value, _currentUser.SchoolId.Value),
+            cancellationToken);
+        return Ok(ApiResponse<ParentPickupLocationDto>.Ok(result, "Parent pickup GPS retrieved.", HttpContext.TraceIdentifier));
+    }
+
+    [HttpPut(ApiRoutes.Parents.PickupLocation)]
+    [Authorize(Policy = AuthorizationExtensions.RequireParent)]
+    [ProducesResponseType(typeof(ApiResponse<ParentPickupLocationDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<ParentPickupLocationDto>>> UpdatePickupLocation(
+        [FromBody] UpdateParentPickupLocationRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.SchoolId.HasValue)
+            return Unauthorized(ApiResponse<ParentPickupLocationDto>.Fail("Parent context required.", HttpContext.TraceIdentifier));
+
+        var result = await _updatePickupLocationHandler.HandleAsync(
+            new UpdateParentPickupLocationCommand(
+                _currentUser.UserId.Value,
+                _currentUser.SchoolId.Value,
+                request.Latitude,
+                request.Longitude,
+                request.Label),
+            cancellationToken);
+        return Ok(ApiResponse<ParentPickupLocationDto>.Ok(result, "Parent pickup GPS saved to database.", HttpContext.TraceIdentifier));
+    }
+
+    [HttpGet(ApiRoutes.Parents.ChildLiveTrip)]
+    [Authorize(Policy = AuthorizationExtensions.RequireParent)]
+    [ProducesResponseType(typeof(ApiResponse<ParentChildLiveTripDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<ParentChildLiveTripDto>>> GetChildLiveTrip(
+        [FromRoute] Guid studentId,
+        [FromQuery] string shift = "Morning",
+        CancellationToken cancellationToken = default)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.SchoolId.HasValue)
+            return Unauthorized(ApiResponse<ParentChildLiveTripDto>.Fail("Parent context required.", HttpContext.TraceIdentifier));
+
+        var result = await _getChildLiveTripHandler.HandleAsync(
+            new GetParentChildLiveTripQuery(_currentUser.UserId.Value, _currentUser.SchoolId.Value, studentId, shift),
+            cancellationToken);
+        return Ok(ApiResponse<ParentChildLiveTripDto>.Ok(result, "Live child trip status retrieved.", HttpContext.TraceIdentifier));
     }
 }
 

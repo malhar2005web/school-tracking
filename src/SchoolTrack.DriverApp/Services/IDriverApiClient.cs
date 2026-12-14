@@ -1,5 +1,6 @@
 using SchoolTrack.DriverApp.Models;
 using SchoolTrack.Shared.DTOs.Boarding;
+using SchoolTrack.Shared.DTOs.Routes;
 
 namespace SchoolTrack.DriverApp.Services;
 
@@ -21,5 +22,7 @@ public interface IDriverApiClient
     Task<bool> BroadcastDelayAsync(Guid tripId, BroadcastDelayRequest request);
     Task<bool> SubmitPreTripChecklistAsync(Guid busId, DriverPreTripChecklist checklist);
     Task<bool> TriggerEmergencySosAsync(DriverSosAlertRequest request);
+    Task<DriverLiveGpsResponseDto?> SendLiveGpsAsync(DriverLiveGpsRequest request);
+    Task<DriverRemainingRouteDto?> ReoptimizeRemainingRouteAsync(DriverRemainingRouteOptimizeRequest request);
 }
 

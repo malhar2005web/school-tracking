@@ -13,6 +13,8 @@ public sealed class School : BaseEntity
     public string ContactEmail { get; set; } = string.Empty;
     public string ContactPhone { get; set; } = string.Empty;
     public string? Address { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
     public bool IsActive { get; set; } = true;
 
     public SchoolSettings? Settings { get; set; }

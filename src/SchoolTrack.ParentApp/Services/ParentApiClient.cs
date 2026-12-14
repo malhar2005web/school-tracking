@@ -6,6 +6,7 @@ using SchoolTrack.Shared.Configuration;
 using SchoolTrack.Shared.DTOs.Auth;
 using SchoolTrack.Shared.DTOs.Boarding;
 using SchoolTrack.Shared.DTOs.Devices;
+using SchoolTrack.Shared.DTOs.Routes;
 using SchoolTrack.Shared.DTOs.Trips;
 using SchoolTrack.Shared.Models;
 
@@ -188,7 +189,16 @@ public class ParentApiClient : IParentApiClient
         try
         {
             ApplyHeaders();
-            var res = await _http.GetFromJsonAsync<ApiResponse<LatestBusLocationDto>>($"/api/v1/buses/{Guid.Parse("22222222-2222-2222-2222-222222222222")}/location");
+            var liveRes = await _http.GetFromJsonAsync<ApiResponse<ParentChildLiveTripDto>>(
+                _endpoint.BuildUri($"/api/v1/parents/children/{studentId}/live-trip?shift={Uri.EscapeDataString(effectiveShift)}"));
+
+            if (liveRes?.Data != null)
+            {
+                return MapLiveTripToModel(liveRes.Data);
+            }
+
+            var res = await _http.GetFromJsonAsync<ApiResponse<LatestBusLocationDto>>(
+                _endpoint.BuildUri($"/api/v1/buses/{Guid.Parse("22222222-2222-2222-2222-222222222222")}/location"));
             if (res?.Data != null)
             {
                 var loc = res.Data;
@@ -200,7 +210,92 @@ public class ParentApiClient : IParentApiClient
             _logger.LogWarning(ex, "API GetChildActiveTrip failed; using simulated telemetry.");
         }
 
-        return BuildActiveTrip(37.774929m, -122.419416m, 38.6m, 45m, effectiveShift);
+        return BuildActiveTrip(18.520400m, 73.856700m, 28.5m, 45m, effectiveShift);
+    }
+
+    private ChildActiveTripModel MapLiveTripToModel(ParentChildLiveTripDto live)
+    {
+        var waypoints = live.Stops.Select((s, idx) => new TripWaypointModel(
+            s.SequenceOrder,
+            s.StopName,
+            s.Latitude,
+            s.Longitude,
+            $"Stop #{s.SequenceOrder}",
+            s.IsCompleted,
+            s.IsCurrentNext,
+            s.IsChildStop)).ToList();
+
+        var totalStops = Math.Max(1, waypoints.Count);
+        var completedCount = waypoints.Count(w => w.IsCompleted);
+        var currentStopIdx = Math.Max(1, waypoints.FirstOrDefault(w => w.IsCurrentNext)?.SequenceOrder ?? completedCount + 1);
+        var pct = (int)Math.Clamp(Math.Round((completedCount / (double)totalStops) * 100.0), 0, 100);
+        var etaMins = live.EstimatedMinutesAway ?? Math.Max(2, (live.ChildStopSequence - currentStopIdx + 1) * 5);
+        var etaClock = DateTimeOffset.Now.AddMinutes(etaMins).ToString("hh:mm tt");
+
+        var boardingPhase = live.BoardingStatus switch
+        {
+            "BOARDED" => "OnboardTransit",
+            "DROPPED_OFF" => "SafelyDelivered",
+            _ => "BeforePickup"
+        };
+
+        var inOut = live.BoardingStatus switch
+        {
+            "BOARDED" => "IN (On-Bus • Live GPS)",
+            "DROPPED_OFF" => "OUT (Safely Delivered)",
+            _ => "WAITING AT STOP"
+        };
+
+        var pickupEta = live.DistanceToChildStopKm.HasValue
+            ? $"{etaMins} mins ({live.DistanceToChildStopKm.Value:0.2} km • {etaClock})"
+            : $"{etaMins} mins ({etaClock})";
+
+        var busLat = live.BusLatitude ?? live.ChildStopLatitude;
+        var busLng = live.BusLongitude ?? live.ChildStopLongitude;
+        var hasLiveGps = live.BusLatitude.HasValue && live.BusLongitude.HasValue;
+        var nextStop = waypoints.FirstOrDefault(w => w.IsCurrentNext)?.StopName ?? live.ChildStopName;
+
+        return new ChildActiveTripModel(
+            TripId: Guid.NewGuid(),
+            SchoolId: _authState.CurrentSession?.SchoolId ?? Guid.Empty,
+            BusId: _authState.ActiveChild?.BusId ?? Guid.Empty,
+            BusNumber: live.BusNumber,
+            RouteName: live.RouteName,
+            DriverName: live.DriverName,
+            DriverPhone: live.DriverPhone,
+            DriverAvatarUrl: string.Empty,
+            DriverRating: 4.9,
+            CurrentLatitude: busLat,
+            CurrentLongitude: busLng,
+            SpeedKmh: live.SpeedKmh,
+            HeadingDegrees: 0m,
+            CurrentStreetLocation: hasLiveGps
+                ? $"Live GPS ({busLat:F4}, {busLng:F4})"
+                : $"Assigned Stop: {live.ChildStopName}",
+            ApproachingStopName: nextStop,
+            EstimatedArrivalTime: etaClock,
+            MinutesRemaining: etaMins,
+            CurrentStopIndex: currentStopIdx,
+            TotalStops: totalStops,
+            CompletionPercentage: pct,
+            IsLive: hasLiveGps,
+            WeatherStatus: live.IsStopOverrideActive && !string.IsNullOrWhiteSpace(live.OverrideNote)
+                ? live.OverrideNote
+                : "Fleet GPS Tracking Active",
+            LastRfidBoardingInfo: $"{live.StudentName}: {live.BoardingStatus}",
+            LastUpdated: live.BusLastUpdatedUtc ?? DateTimeOffset.UtcNow,
+            Waypoints: waypoints,
+            Shift: live.Shift,
+            ChildBoardingPhase: boardingPhase,
+            ChildInOutStatus: inOut,
+            PickupStopEtaText: pickupEta,
+            DestinationEtaText: etaClock,
+            DestinationName: live.Shift.Equals("Morning", StringComparison.OrdinalIgnoreCase)
+                ? "Springfield Public School"
+                : live.ChildStopName,
+            IsTripClosed: live.TripStatus.Equals("Completed", StringComparison.OrdinalIgnoreCase),
+            ClosedAt: null,
+            SafeArrivalSummary: live.OverrideNote);
     }
 
     private ChildActiveTripModel BuildActiveTrip(decimal lat, decimal lng, decimal speed, decimal heading, string shift)
@@ -677,6 +772,44 @@ public class ParentApiClient : IParentApiClient
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "ChangeStudentStopAsync failed for {StudentId}", studentId);
+        }
+
+        return null;
+    }
+
+    public async Task<ParentPickupLocationDto?> GetPickupLocationAsync()
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.GetFromJsonAsync<ApiResponse<ParentPickupLocationDto>>(
+                _endpoint.BuildUri("/api/v1/parents/pickup-location"));
+            return res?.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "GetPickupLocationAsync failed.");
+            return null;
+        }
+    }
+
+    public async Task<ParentPickupLocationDto?> UpdatePickupLocationAsync(UpdateParentPickupLocationRequest request)
+    {
+        try
+        {
+            ApplyHeaders();
+            var res = await _http.PutAsJsonAsync(
+                _endpoint.BuildUri("/api/v1/parents/pickup-location"),
+                request);
+            if (res.IsSuccessStatusCode)
+            {
+                var body = await res.Content.ReadFromJsonAsync<ApiResponse<ParentPickupLocationDto>>();
+                return body?.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "UpdatePickupLocationAsync failed.");
         }
 
         return null;

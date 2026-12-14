@@ -76,6 +76,7 @@ public sealed class SchoolTrackDbContext : DbContext, IApplicationDbContext
     public DbSet<ScanAuditLog> ScanAuditLogs => Set<ScanAuditLog>();
     public DbSet<ParentNotification> ParentNotifications => Set<ParentNotification>();
     public DbSet<StudentStopOverride> StudentStopOverrides => Set<StudentStopOverride>();
+    public DbSet<RouteOptimizationProposal> RouteOptimizationProposals => Set<RouteOptimizationProposal>();
 
     /// <summary>
     /// Exposes the active tenant context for query filters in tenant-scoped entities.
