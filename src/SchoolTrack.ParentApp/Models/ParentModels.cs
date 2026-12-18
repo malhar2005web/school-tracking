@@ -70,7 +70,8 @@ public sealed record ChildActiveTripModel(
     string DestinationName = "Oakridge Elementary Campus",
     bool IsTripClosed = false,
     DateTimeOffset? ClosedAt = null,
-    string? SafeArrivalSummary = null)
+    string? SafeArrivalSummary = null,
+    string? ChildPickupStopName = null)
 {
     public bool IsBeforePickup => ChildBoardingPhase == "BeforePickup";
     public bool IsOnBus => ChildInOutStatus.StartsWith("IN", StringComparison.OrdinalIgnoreCase);

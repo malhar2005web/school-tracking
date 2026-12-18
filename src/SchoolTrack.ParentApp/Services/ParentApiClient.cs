@@ -124,6 +124,33 @@ public class ParentApiClient : IParentApiClient
                     if (auth.User.SchoolId.HasValue)
                         req.Headers.Add("X-School-Id", auth.User.SchoolId.Value.ToString());
 
+                    string pickupDisplay = "Assigned Bus Stop";
+                    string dropDisplay = "Home Stop";
+                    ParentPickupLocationDto? savedPickup = null;
+                    try
+                    {
+                        using var pickupReq = new HttpRequestMessage(HttpMethod.Get, _endpoint.BuildUri("/api/v1/parents/pickup-location"));
+                        pickupReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+                        if (auth.User.SchoolId.HasValue)
+                            pickupReq.Headers.Add("X-School-Id", auth.User.SchoolId.Value.ToString());
+                        var pickupRes = await _http.SendAsync(pickupReq);
+                        if (pickupRes.IsSuccessStatusCode)
+                        {
+                            var pickupBody = await pickupRes.Content.ReadFromJsonAsync<ApiResponse<ParentPickupLocationDto>>();
+                            savedPickup = pickupBody?.Data;
+                            if (savedPickup?.Latitude is decimal pLat && savedPickup.Longitude is decimal pLng)
+                            {
+                                var lbl = savedPickup.Label?.Trim();
+                                var formatted = string.IsNullOrWhiteSpace(lbl) || lbl.Equals("Home Phone GPS", StringComparison.OrdinalIgnoreCase)
+                                    ? $"Home GPS ({pLat:F5}, {pLng:F5})"
+                                    : (lbl.Contains('(') ? lbl : $"{lbl} ({pLat:F5}, {pLng:F5})");
+                                pickupDisplay = formatted;
+                                dropDisplay = formatted;
+                            }
+                        }
+                    }
+                    catch { }
+
                     var cardsRes = await _http.SendAsync(req);
                     if (cardsRes.IsSuccessStatusCode)
                     {
@@ -149,9 +176,9 @@ public class ParentApiClient : IParentApiClient
                                     DriverPhoneNumber: card.BusNumber == "Bus 02" ? "+919822090002" : "+919822090001",
                                     DriverAvatarUrl: string.Empty,
                                     DriverRating: 4.9,
-                                    MorningPickupStopName: "Assigned Bus Stop",
+                                    MorningPickupStopName: pickupDisplay,
                                     MorningPickupTime: "07:45 AM",
-                                    AfternoonDropOffStopName: "Home Stop",
+                                    AfternoonDropOffStopName: dropDisplay,
                                     AfternoonDropOffTime: "03:30 PM",
                                     IsOnBus: false
                                 ));
@@ -170,6 +197,8 @@ public class ParentApiClient : IParentApiClient
                         LinkedChildren: children);
 
                     _authState.SetSession(session);
+                    if (savedPickup != null)
+                        _authState.SetPickupLocation(savedPickup);
                     return session;
                 }
             }
@@ -295,7 +324,8 @@ public class ParentApiClient : IParentApiClient
                 : live.ChildStopName,
             IsTripClosed: live.TripStatus.Equals("Completed", StringComparison.OrdinalIgnoreCase),
             ClosedAt: null,
-            SafeArrivalSummary: live.OverrideNote);
+            SafeArrivalSummary: live.OverrideNote,
+            ChildPickupStopName: live.ChildStopName);
     }
 
     private ChildActiveTripModel BuildActiveTrip(decimal lat, decimal lng, decimal speed, decimal heading, string shift)
@@ -784,6 +814,10 @@ public class ParentApiClient : IParentApiClient
             ApplyHeaders();
             var res = await _http.GetFromJsonAsync<ApiResponse<ParentPickupLocationDto>>(
                 _endpoint.BuildUri("/api/v1/parents/pickup-location"));
+            if (res?.Data != null)
+            {
+                _authState.SetPickupLocation(res.Data);
+            }
             return res?.Data;
         }
         catch (Exception ex)
@@ -804,6 +838,10 @@ public class ParentApiClient : IParentApiClient
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadFromJsonAsync<ApiResponse<ParentPickupLocationDto>>();
+                if (body?.Data != null)
+                {
+                    _authState.SetPickupLocation(body.Data);
+                }
                 return body?.Data;
             }
         }

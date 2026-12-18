@@ -1,4 +1,5 @@
 using SchoolTrack.ParentApp.Models;
+using SchoolTrack.Shared.DTOs.Routes;
 
 namespace SchoolTrack.ParentApp.Services;
 
@@ -6,6 +7,7 @@ public class ParentAuthState
 {
     private ParentSession? _session;
     private ChildProfileModel? _activeChild;
+    private ParentPickupLocationDto? _latestPickupLocation;
     private string _currentShift = "Morning";
     private bool _isTripClosed = false;
     private DateTimeOffset? _closedAt;
@@ -17,6 +19,10 @@ public class ParentAuthState
     public ParentSession? CurrentSession => _session;
 
     public ChildProfileModel? ActiveChild => _activeChild;
+
+    public ParentPickupLocationDto? LatestPickupLocation => _latestPickupLocation;
+
+    public string? PickupLocationDisplay => FormatPickupDisplay(_latestPickupLocation);
 
     public IReadOnlyList<ChildProfileModel> LinkedChildren => _session?.LinkedChildren ?? Array.Empty<ChildProfileModel>();
 
@@ -213,7 +219,49 @@ public class ParentAuthState
     {
         _session = null;
         _activeChild = null;
+        _latestPickupLocation = null;
         NotifyStateChanged();
+    }
+
+    public void SetPickupLocation(ParentPickupLocationDto? pickup)
+    {
+        var prevDisplay = FormatPickupDisplay(_latestPickupLocation);
+        _latestPickupLocation = pickup;
+        var nextDisplay = FormatPickupDisplay(pickup);
+
+        if (!string.IsNullOrWhiteSpace(nextDisplay) && _session != null)
+        {
+            var updatedChildren = _session.LinkedChildren
+                .Select(c => c with
+                {
+                    MorningPickupStopName = nextDisplay,
+                    AfternoonDropOffStopName = nextDisplay
+                })
+                .ToList();
+            _session = _session with { LinkedChildren = updatedChildren };
+            if (_activeChild != null)
+            {
+                _activeChild = updatedChildren.FirstOrDefault(c => c.StudentId == _activeChild.StudentId)
+                    ?? updatedChildren.FirstOrDefault();
+            }
+        }
+
+        if (!string.Equals(prevDisplay, nextDisplay, StringComparison.Ordinal))
+        {
+            NotifyStateChanged();
+        }
+    }
+
+    private static string? FormatPickupDisplay(ParentPickupLocationDto? pickup)
+    {
+        if (pickup?.Latitude is not decimal lat || pickup.Longitude is not decimal lng)
+            return null;
+
+        var label = pickup.Label?.Trim();
+        if (string.IsNullOrWhiteSpace(label) || label.Equals("Home Phone GPS", StringComparison.OrdinalIgnoreCase))
+            return $"Home GPS ({lat:F5}, {lng:F5})";
+
+        return label.Contains('(') ? label : $"{label} ({lat:F5}, {lng:F5})";
     }
 
     public void NotifyStateChanged() => OnChange?.Invoke();

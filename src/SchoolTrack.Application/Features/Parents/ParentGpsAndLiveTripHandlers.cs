@@ -192,24 +192,35 @@ public sealed class GetParentChildLiveTripQueryHandler
             ? "NOT_BOARDED"
             : (confirmedEvent.EventType == BoardingScanTypes.EventDropping ? "DROPPED_OFF" : "BOARDED");
 
+        var hasParentGps = parent.PickupLatitude.HasValue && parent.PickupLongitude.HasValue;
         var childStop = activeOverride?.TargetStop
             ?? routeStops.FirstOrDefault(rs => rs.Id == student.AssignedStopId)
             ?? routeStops.FirstOrDefault();
 
-        var childStopLat = activeOverride?.StopLatitudeSnapshot
-            ?? childStop?.Latitude
-            ?? parent.PickupLatitude
-            ?? school?.Latitude
-            ?? 18.5204m;
-        var childStopLng = activeOverride?.StopLongitudeSnapshot
-            ?? childStop?.Longitude
-            ?? parent.PickupLongitude
-            ?? school?.Longitude
-            ?? 73.8567m;
-        var childStopName = activeOverride?.StopNameSnapshot
-            ?? childStop?.StopName
-            ?? parent.PickupLocationLabel
-            ?? "Assigned Pickup Stop";
+        decimal childStopLat;
+        decimal childStopLng;
+        string childStopName;
+        if (activeOverride != null)
+        {
+            childStopLat = activeOverride.StopLatitudeSnapshot;
+            childStopLng = activeOverride.StopLongitudeSnapshot;
+            childStopName = activeOverride.StopNameSnapshot;
+        }
+        else if (hasParentGps)
+        {
+            childStopLat = parent.PickupLatitude!.Value;
+            childStopLng = parent.PickupLongitude!.Value;
+            var rawLabel = parent.PickupLocationLabel?.Trim();
+            childStopName = string.IsNullOrWhiteSpace(rawLabel) || rawLabel.Equals("Home Phone GPS", StringComparison.OrdinalIgnoreCase)
+                ? $"Home GPS ({childStopLat:F5}, {childStopLng:F5})"
+                : (rawLabel.Contains('(') ? rawLabel : $"{rawLabel} ({childStopLat:F5}, {childStopLng:F5})");
+        }
+        else
+        {
+            childStopLat = childStop?.Latitude ?? school?.Latitude ?? 18.5204m;
+            childStopLng = childStop?.Longitude ?? school?.Longitude ?? 73.8567m;
+            childStopName = childStop?.StopName ?? "Assigned Pickup Stop";
+        }
         var childStopSeq = activeOverride?.StopSequenceSnapshot ?? childStop?.SequenceOrder ?? 1;
 
         double? distToChildKm = latestLoc != null

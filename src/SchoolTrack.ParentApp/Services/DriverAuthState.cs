@@ -1,4 +1,5 @@
 using SchoolTrack.DriverApp.Models;
+using SchoolTrack.Shared.DTOs.Routes;
 
 namespace SchoolTrack.DriverApp.Services;
 
@@ -15,6 +16,10 @@ public class DriverAuthState
     public Guid? ActiveTripId { get; private set; }
 
     public string CurrentShift { get; private set; } = "Morning";
+
+    public DriverRemainingRouteDto? LatestRemainingRoute { get; private set; }
+
+    public DateTimeOffset? LatestRemainingRouteUpdatedAtUtc { get; private set; }
 
     public bool IsInTransit => _session?.ShiftStatus == "InTransit";
 
@@ -94,8 +99,17 @@ public class DriverAuthState
                 ShiftStatus = "InTransit"
             };
             ActiveTripId = tripId;
+            LatestRemainingRoute = null;
+            LatestRemainingRouteUpdatedAtUtc = null;
             NotifyStateChanged();
         }
+    }
+
+    public void SetLatestRemainingRoute(DriverRemainingRouteDto? route)
+    {
+        LatestRemainingRoute = route;
+        LatestRemainingRouteUpdatedAtUtc = route != null ? DateTimeOffset.UtcNow : null;
+        NotifyStateChanged();
     }
 
     public void ResetTrip()
@@ -111,6 +125,8 @@ public class DriverAuthState
     {
         _session = null;
         ActiveTripId = null;
+        LatestRemainingRoute = null;
+        LatestRemainingRouteUpdatedAtUtc = null;
         NotifyStateChanged();
     }
 

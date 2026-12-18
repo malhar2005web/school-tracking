@@ -74,6 +74,15 @@ public sealed class RouteOptimizationEndToEndTests
         var fetched = await readHandler.HandleAsync(new GetParentPickupLocationQuery(parent1User.Id, DemoFamilySeeder.DefaultSchoolId));
         Assert.Equal(18.5105123m, fetched.Latitude);
         Assert.Equal(73.8112345m, fetched.Longitude);
+
+        // Live trip for child must immediately display Parent's saved GPS location instead of generic stop fallback
+        var aarav = await db.Students.IgnoreQueryFilters().SingleAsync(s => s.AdmissionNumber == "ST-2026-001");
+        var liveTrip = await new GetParentChildLiveTripQueryHandler(db, _dateTime)
+            .HandleAsync(new GetParentChildLiveTripQuery(parent1User.Id, DemoFamilySeeder.DefaultSchoolId, aarav.Id, "Morning"));
+
+        Assert.Contains("Front Gate Home GPS", liveTrip.ChildStopName);
+        Assert.Equal(18.5105123m, liveTrip.ChildStopLatitude);
+        Assert.Equal(73.8112345m, liveTrip.ChildStopLongitude);
     }
 
     [Fact]

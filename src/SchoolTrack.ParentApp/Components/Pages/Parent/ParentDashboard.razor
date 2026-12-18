@@ -203,8 +203,8 @@
         <!-- Mini Radar Track -->
         <div style="position:relative; width:100%; height:8.5rem; border-radius:0.75rem; background:#e7e6ff; overflow:hidden; display:flex; align-items:center; justify-content:center;">
             <svg style="position:absolute; inset:0; width:100%; height:100%;" viewBox="0 0 360 140" preserveAspectRatio="none">
-                <path d="M 20 100 C 80 100, 100 40, 180 40 C 260 40, 280 100, 340 100" stroke="#E1E0FF" stroke-linecap="round" stroke-width="12"></path>
-                <path d="M 20 100 C 80 100, 100 40, 180 40 C 260 40, 280 100, 340 100" stroke="#9B83F6" stroke-dasharray="8 6" stroke-linecap="round" stroke-width="5"></path>
+                <path d="M 20 100 C 80 100, 100 40, 180 40 C 260 40, 280 100, 340 100" fill="none" stroke="#E1E0FF" stroke-linecap="round" stroke-width="12"></path>
+                <path d="M 20 100 C 80 100, 100 40, 180 40 C 260 40, 280 100, 340 100" fill="none" stroke="#9B83F6" stroke-dasharray="8 6" stroke-linecap="round" stroke-width="5"></path>
                 <circle cx="20" cy="100" fill="#85D6BB" r="7"></circle>
                 <circle cx="180" cy="40" fill="#CCA741" r="7"></circle>
                 <circle cx="340" cy="100" fill="#644BBA" r="8"></circle>
@@ -258,7 +258,12 @@
                 <!-- Content sub-row: Stop Name + ETA / Status -->
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
                     <div style="font-size:13px; font-weight:700; color:#181930; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0;">
-                        @(AuthState.CurrentShift == "Morning" ? (ActiveChild?.MorningPickupStopName ?? "Sunset Meadow Way") : (ActiveChild?.AfternoonDropOffStopName ?? "Campus Gate"))
+                        @(_stopUpdatedToday
+                            ? ActiveChild?.MorningPickupStopName
+                            : (_trip?.ChildPickupStopName
+                                ?? AuthState.PickupLocationDisplay
+                                ?? (AuthState.CurrentShift == "Morning" ? ActiveChild?.MorningPickupStopName : ActiveChild?.AfternoonDropOffStopName)
+                                ?? "Home Pickup"))
                     </div>
                     <div style="font-size:12px; font-weight:800; color:@(_trip?.ChildBoardingPhase == "BeforePickup" ? "#765b00" : "#0c6b55"); flex-shrink:0;">
                         @(_stopUpdatedToday ? _activePickupEtaText : (_trip?.PickupStopEtaText ?? "7 mins (07:42 AM)"))
@@ -664,6 +669,11 @@
 
     private async Task LoadData()
     {
+        if (AuthState.LatestPickupLocation == null)
+        {
+            _ = ApiClient.GetPickupLocationAsync();
+        }
+
         if (ActiveChild != null)
         {
             _trip = await ApiClient.GetChildActiveTripAsync(ActiveChild.StudentId, AuthState.CurrentShift);

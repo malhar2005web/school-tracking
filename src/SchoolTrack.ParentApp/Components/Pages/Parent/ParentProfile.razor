@@ -125,7 +125,7 @@
                     <span>Morning Pickup</span>
                 </div>
                 <span style="font-size:16px; font-weight:800; color:#181930;">@(ActiveChild?.MorningPickupTime ?? "07:42 AM")</span>
-                <span style="font-size:11px; color:#484552; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@(ActiveChild?.MorningPickupStopName ?? "Oakridge & 5th Ave")</span>
+                <span style="font-size:11px; color:#484552; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@(AuthState.PickupLocationDisplay ?? ActiveChild?.MorningPickupStopName ?? "Set Pickup GPS")</span>
             </div>
 
             <div class="clay-inset" style="padding:0.75rem; display:flex; flex-direction:column;">
@@ -134,7 +134,7 @@
                     <span>Afternoon Drop</span>
                 </div>
                 <span style="font-size:16px; font-weight:800; color:#181930;">@(ActiveChild?.AfternoonDropOffTime ?? "03:45 PM")</span>
-                <span style="font-size:11px; color:#484552; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@(ActiveChild?.AfternoonDropOffStopName ?? "Home Front Porch")</span>
+                <span style="font-size:11px; color:#484552; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@(AuthState.PickupLocationDisplay ?? ActiveChild?.AfternoonDropOffStopName ?? "Set Pickup GPS")</span>
             </div>
         </div>
 
@@ -355,10 +355,32 @@
                 return;
             }
 
-            var req = new SchoolTrack.Shared.DTOs.Routes.UpdateParentPickupLocationRequest(
-                Math.Round((decimal)loc.Latitude, 7),
-                Math.Round((decimal)loc.Longitude, 7),
-                "Home Phone GPS");
+            var lat = Math.Round((decimal)loc.Latitude, 7);
+            var lng = Math.Round((decimal)loc.Longitude, 7);
+            string resolvedLabel = $"Home GPS ({lat:F5}, {lng:F5})";
+
+#if ANDROID || WINDOWS || IOS || MACCATALYST
+            try
+            {
+                var placemarks = await Geocoding.Default.GetPlacemarksAsync(loc.Latitude, loc.Longitude);
+                var pm = placemarks?.FirstOrDefault();
+                if (pm != null)
+                {
+                    var parts = new[] { pm.Thoroughfare, pm.SubLocality, pm.Locality }
+                        .Where(p => !string.IsNullOrWhiteSpace(p))
+                        .Distinct()
+                        .Take(2)
+                        .ToList();
+                    if (parts.Count > 0)
+                    {
+                        resolvedLabel = $"{string.Join(", ", parts)} ({lat:F5}, {lng:F5})";
+                    }
+                }
+            }
+            catch { }
+#endif
+
+            var req = new SchoolTrack.Shared.DTOs.Routes.UpdateParentPickupLocationRequest(lat, lng, resolvedLabel);
 
             var saved = await ApiClient.UpdatePickupLocationAsync(req);
             if (saved != null)

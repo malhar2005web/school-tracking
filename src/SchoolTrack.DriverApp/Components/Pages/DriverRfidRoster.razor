@@ -229,6 +229,22 @@
                     </div>
                 }
 
+                @if (AuthState.LatestRemainingRoute is { } nextRoute)
+                {
+                    var nextStop = nextRoute.Stops.FirstOrDefault();
+                    <div style="background:#ffffff; border:1px solid #10b981; border-radius:0.85rem; padding:0.55rem 0.75rem; display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+                        <div style="min-width:0;">
+                            <div style="font-size:10px; font-weight:900; color:#047857; text-transform:uppercase;">Auto-Optimized Remaining Route</div>
+                            <div style="font-size:12px; font-weight:800; color:#064e3b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                                @(nextStop != null ? $"Next: {nextStop.StopName} ({nextRoute.Stops.Count} stops left)" : "All student stops done — head back to School")
+                            </div>
+                        </div>
+                        <span style="background:#d1fae5; color:#065f46; padding:2px 7px; border-radius:999px; font-size:10px; font-weight:900; white-space:nowrap;">
+                            @($"{nextRoute.TotalRemainingDistanceKm:0.1} km • {nextRoute.TotalRemainingDurationMinutes:0}m")
+                        </span>
+                    </div>
+                }
+
                 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.4rem; padding-top:0.5rem; border-top:1px solid rgba(6,95,70,0.18); font-size:11px; font-weight:700; color:#065f46;">
                     <span>Time: @_latestScanResult.ScannedAtUtc.ToLocalTime().ToString("hh:mm:ss tt")</span>
                     <span>@(_latestScanResult.ParentNotified ? "Parent Notified (Live)" : "Recorded")</span>
@@ -694,6 +710,7 @@
             await PlayFeedbackToneAsync(true);
             NotificationService.ShowToast("Boarded", $"{response.StudentName} recorded on {response.BusNumber}.", "Success");
             await RefreshLiveRosterAsync();
+            _ = AutoReoptimizeAfterBoardingAsync(latitude, longitude);
         }
         else
         {
@@ -720,6 +737,7 @@
                 _pendingOfflineScans = await OfflineQueue.GetPendingAsync();
                 _latestScanResult = results.LastOrDefault();
                 await RefreshLiveRosterAsync();
+                _ = AutoReoptimizeAfterBoardingAsync(null, null);
                 NotificationService.ShowToast("Offline Sync Complete", $"Processed {results.Count} queued scan(s).", "Success");
             }
             else
@@ -732,6 +750,33 @@
             _isSyncingOffline = false;
             StateHasChanged();
         }
+    }
+
+    private async Task AutoReoptimizeAfterBoardingAsync(decimal? latitude, decimal? longitude)
+    {
+        try
+        {
+            if (AuthState.CurrentSession?.AccessToken?.StartsWith("demo-", StringComparison.OrdinalIgnoreCase) == true)
+                return;
+
+            var reopt = await DriverApi.ReoptimizeRemainingRouteAsync(
+                new SchoolTrack.Shared.DTOs.Routes.DriverRemainingRouteOptimizeRequest(
+                    latitude,
+                    longitude,
+                    AuthState.CurrentShift));
+
+            if (reopt != null)
+            {
+                AuthState.SetLatestRemainingRoute(reopt);
+                var next = reopt.Stops.FirstOrDefault();
+                var summary = next != null
+                    ? $"Next stop: {next.StopName} ({reopt.TotalRemainingDistanceKm:0.1} km)"
+                    : $"All stops covered — {reopt.TotalRemainingDistanceKm:0.1} km to School";
+                NotificationService.ShowToast("Route Auto-Updated", summary, "Info");
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch { }
     }
 
     private async Task PlayFeedbackToneAsync(bool isSuccess)
